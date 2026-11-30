@@ -7,15 +7,20 @@ import dev.u9g.minecraftdatagenerator.util.DGU;
 import dev.u9g.minecraftdatagenerator.util.Registries;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.DoorBlock;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.world.World;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 public class BlockCollisionShapesDataGenerator implements IDataGenerator {
-    private static final Box ENTITY_BOX = new Box(0.0D, 0.0D, 0.0D, 1.0D, 2.0D, 1.0D);
+    // High in the air, away from the ground and other blocks
+    private static final BlockPos POS = new BlockPos(0, 200, 0);
+    private static final Box MASK = new Box(POS.getX() - 1, POS.getY() - 1, POS.getZ() - 1, POS.getX() + 2, POS.getY() + 3, POS.getZ() + 2);
 
     private static String nameOf(Block block) {
         return Objects.requireNonNull(Registries.BLOCKS.getIdentifier(block)).getPath();
@@ -61,14 +66,9 @@ public class BlockCollisionShapesDataGenerator implements IDataGenerator {
 
         public Object addShapesFrom(Block block) {
             List<Integer> indexesOfBoxesInTheShapesCache = new ArrayList<>();
-            for (BlockState state : block.getStateManager().getBlockStates().reverse()) {
-                List<Box> boxes = new ArrayList<>();
-                try {
-                    state.appendCollisionBoxes(DGU.getWorld(), BlockPos.ORIGIN, ENTITY_BOX, boxes, null, true);
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-                Shapes thisBlockStateShapes = new Shapes(boxes);
+            // Pre-1.13 blocks are looked up by metadata, so emit one shape per metadata value
+            for (int metadata = 0; metadata < 16; metadata++) {
+                Shapes thisBlockStateShapes = new Shapes(shapeOf(block, metadata));
                 int indexOfThisBlockStatesShapes = shapesCache.indexOf(thisBlockStateShapes);
                 if (indexOfThisBlockStatesShapes != -1) {
                     indexesOfBoxesInTheShapesCache.add(indexOfThisBlockStatesShapes);
@@ -84,6 +84,58 @@ public class BlockCollisionShapesDataGenerator implements IDataGenerator {
                 indexesOfBoxesInTheShapesCache.forEach(shapeIndexes::add);
                 return shapeIndexes;
             }
+        }
+
+        // Some blocks throw for metadata they never use; the game has no state for it, so take the default
+        private static BlockState stateFromData(Block block, int metadata) {
+            try {
+                return block.stateFromData(metadata);
+            } catch (IllegalArgumentException e) {
+                return block.getDefaultState();
+            }
+        }
+
+        private static List<Box> shapeOf(Block block, int metadata) {
+            List<Box> boxes = new ArrayList<>();
+            World world = DGU.getWorld();
+            try {
+                BlockState state = stateFromData(block, metadata);
+                // Air all around, so the shape is the one of a block on its own, and stone below to stand on
+                for (int x = -1; x <= 1; x++) {
+                    for (int y = -1; y <= 2; y++) {
+                        for (int z = -1; z <= 1; z++) {
+                            world.setBlockState(POS.add(x, y, z), Blocks.AIR.getDefaultState(), 2);
+                        }
+                    }
+                }
+                world.setBlockState(POS.down(), Blocks.STONE.getDefaultState(), 2);
+                if (block instanceof DoorBlock) {
+                    // A door's shape is read from both halves; give it the other half with metadata 0 or 8
+                    if ((metadata & 8) != 0) {
+                        world.setBlockState(POS.down(), block.stateFromData(0), 2);
+                    } else {
+                        world.setBlockState(POS.up(), block.stateFromData(8), 2);
+                    }
+                }
+                // The first placement runs onBlockAdded, which can turn the block (dispensers, furnaces);
+                // a second one of the same block sets the state as it is
+                world.setBlockState(POS, state, 2);
+                world.setBlockState(POS, state, 2);
+                BlockState placed = world.getBlockState(POS);
+                // The world keeps blocks by metadata, so compare that, not the state object
+                if (placed.getBlock() != block || block.getData(placed) != block.getData(state)) {
+                    System.err.println("Collision shapes: " + nameOf(block) + " metadata " + metadata + " placed as " + placed);
+                }
+                placed.appendCollisionBoxes(world, POS, MASK, boxes, null, false);
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+            List<Box> relative = new ArrayList<>();
+            for (Box box : boxes) {
+                relative.add(new Box(box.minX - POS.getX(), box.minY - POS.getY(), box.minZ - POS.getZ(),
+                        box.maxX - POS.getX(), box.maxY - POS.getY(), box.maxZ - POS.getZ()));
+            }
+            return relative;
         }
 
         public JsonObject toJSON() {
@@ -108,7 +160,12 @@ public class BlockCollisionShapesDataGenerator implements IDataGenerator {
                 if (this == o) return true;
                 if (o == null || getClass() != o.getClass()) return false;
                 Shapes shapes = (Shapes) o;
-                return Objects.equals(boxes, shapes.boxes);
+                return toJSON().equals(shapes.toJSON());
+            }
+
+            @Override
+            public int hashCode() {
+                return toJSON().hashCode();
             }
 
         }
