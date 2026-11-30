@@ -77,6 +77,10 @@ jobs:
           path: mc/${{ matrix.version }}/run/server/minecraft-data
           if-no-files-found: error
 
+      - name: Check legacy collision shapes
+        if: contains(fromJSON('["1.7", "1.8.9", "1.9.4", "1.10.2", "1.11.2", "1.12.2"]'), matrix.version)
+        run: node tools/testLegacyCollisionShapes.js mc/${{ matrix.version }}/run/server/minecraft-data/${{ matrix.version }}
+
   repackage:
     needs: build
 

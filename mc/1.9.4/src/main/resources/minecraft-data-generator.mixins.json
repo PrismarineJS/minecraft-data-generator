@@ -7,7 +7,6 @@
     "BiomeAccessor",
     "BlockAccessor",
     "EndPortalFrameBlockAccessor",
-    "EndPortalFrameBlockOverwrite",
     "EntityTypeAccessor",
     "ItemEntityOverwrite",
     "LanguageAccessor",
