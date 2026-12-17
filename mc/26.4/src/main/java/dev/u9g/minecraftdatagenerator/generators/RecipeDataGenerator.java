@@ -6,14 +6,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.u9g.minecraftdatagenerator.util.DGU;
-import net.minecraft.core.Registry;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.*;
-import net.minecraft.world.item.crafting.CraftingInput;
-import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.display.ShapelessCraftingRecipeDisplay;
 import net.minecraft.world.item.crafting.display.SlotDisplay;
 import net.minecraft.world.item.crafting.display.SlotDisplayContext;
@@ -24,10 +18,6 @@ import java.util.Objects;
 
 public class RecipeDataGenerator implements IDataGenerator {
 
-    private static int getRawIdFor(Item item) {
-        return DGU.getWorld().registryAccess().lookupOrThrow(Registries.ITEM).getId(item);
-    }
-
     @Override
     public String getDataName() {
         return "recipes";
@@ -35,31 +25,33 @@ public class RecipeDataGenerator implements IDataGenerator {
 
     @Override
     public JsonElement generateDataJson() {
-        RegistryAccess registryManager = DGU.getWorld().registryAccess();
+        var slotContext = SlotDisplayContext.fromLevel(DGU.getWorld());
         JsonObject finalObj = new JsonObject();
         Multimap<Integer, JsonObject> recipes = ArrayListMultimap.create();
         for (RecipeHolder<?> recipeE : Objects.requireNonNull(DGU.getWorld()).getServer().getRecipeManager().getRecipes()) {
             Recipe<?> recipe = recipeE.value();
             if (recipe instanceof ShapedRecipe sr) {
-                generateShapedRecipe(registryManager, finalObj, sr, 0);
+                generateShapedRecipe(finalObj, sr, 0);
             } else if (recipe instanceof ShapelessRecipe sl) {
                 var ingredients = new JsonArray();
                 var displays = sl.display();
                 if (!displays.isEmpty() && displays.get(0) instanceof ShapelessCraftingRecipeDisplay shapelessDisplay) {
                     for (SlotDisplay slotDisplay : shapelessDisplay.ingredients()) {
-                        var itemStack = slotDisplay.resolveForFirstStack(SlotDisplayContext.fromLevel(DGU.getWorld()));
+                        var itemStack = slotDisplay.resolveForFirstStack(slotContext);
                         if (!itemStack.isEmpty()) {
-                            ingredients.add(getRawIdFor(itemStack.getItem()));
+                            ingredients.add(Item.getId(itemStack.getItem()));
                         }
                     }
                 }
                 var rootRecipeObject = new JsonObject();
                 rootRecipeObject.add("ingredients", ingredients);
+                var result = sl.assemble(CraftingInput.EMPTY);
+                int resultId = Item.getId(result.getItem());
                 var resultObject = new JsonObject();
-                resultObject.addProperty("id", getRawIdFor(sl.assemble(CraftingInput.EMPTY).getItem()));
-                resultObject.addProperty("count", sl.assemble(CraftingInput.EMPTY).getCount());
+                resultObject.addProperty("id", resultId);
+                resultObject.addProperty("count", result.getCount());
                 rootRecipeObject.add("result", resultObject);
-                recipes.put(getRawIdFor(sl.assemble(CraftingInput.EMPTY).getItem()), rootRecipeObject);
+                recipes.put(resultId, rootRecipeObject);
             }
         }
         recipes.forEach((a, b) -> {
@@ -71,7 +63,7 @@ public class RecipeDataGenerator implements IDataGenerator {
         return finalObj;
     }
 
-    private void generateShapedRecipe(RegistryAccess registryManager, JsonObject finalObj, ShapedRecipe sr, int n) {
+    private void generateShapedRecipe(JsonObject finalObj, ShapedRecipe sr, int n) {
         boolean hasIncremented = false;
         var ingredients = sr.getIngredients();
         List<Integer> ingr = new ArrayList<>();
@@ -92,12 +84,12 @@ public class RecipeDataGenerator implements IDataGenerator {
             } else {
                 // we already have matchingList from above
                 if (matchingList.size() > n) {
-                    ingr.add(getRawIdFor(matchingList.get(n).value()));
+                    ingr.add(Item.getId(matchingList.get(n).value()));
                 } else {
-                    ingr.add(getRawIdFor(matchingList.get(0).value()));
+                    ingr.add(Item.getId(matchingList.get(0).value()));
                 }
                 if (matchingList.size() - 1 > n && !hasIncremented) {
-                    generateShapedRecipe(registryManager, finalObj, sr, n+1);
+                    generateShapedRecipe(finalObj, sr, n+1);
                     hasIncremented = true;
                 }
             }
@@ -117,12 +109,14 @@ public class RecipeDataGenerator implements IDataGenerator {
         JsonObject finalRecipe = new JsonObject();
         finalRecipe.add("inShape", inShape);
 
+        var result = sr.assemble(CraftingInput.EMPTY);
+        int resultId = Item.getId(result.getItem());
         var resultObject = new JsonObject();
-        resultObject.addProperty("id", getRawIdFor(sr.assemble(CraftingInput.EMPTY).getItem()));
-        resultObject.addProperty("count", sr.assemble(CraftingInput.EMPTY).getCount());
+        resultObject.addProperty("id", resultId);
+        resultObject.addProperty("count", result.getCount());
         finalRecipe.add("result", resultObject);
 
-        String id = ((Integer) getRawIdFor(sr.assemble(CraftingInput.EMPTY).getItem())).toString();
+        String id = Integer.toString(resultId);
 
         if (!finalObj.has(id)) {
             finalObj.add(id, new JsonArray());
