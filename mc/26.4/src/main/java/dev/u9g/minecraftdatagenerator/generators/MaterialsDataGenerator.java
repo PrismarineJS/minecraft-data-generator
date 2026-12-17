@@ -3,15 +3,11 @@ package dev.u9g.minecraftdatagenerator.generators;
 import com.google.common.collect.ImmutableList;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import dev.u9g.minecraftdatagenerator.util.DGU;
-import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.Tool;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -48,31 +44,6 @@ public class MaterialsDataGenerator implements IDataGenerator {
         return tools;
     }
 
-    private static final Map<String, Float> TOOL_SPEEDS = new HashMap<>() {{
-        // Base speeds for each tool type
-        put("wooden", 2.0f);
-        put("stone", 4.0f);
-        put("copper", 5.0f);
-        put("iron", 6.0f);
-        put("diamond", 8.0f);
-        put("netherite", 9.0f);
-        put("golden", 12.0f);
-    }};
-
-    private static Float getToolSpeed(Item item) {
-        String itemName = item.toString().toLowerCase();
-        // Remove minecraft: prefix if present
-        if (itemName.startsWith("minecraft:")) {
-            itemName = itemName.substring("minecraft:".length());
-        }
-        for (Map.Entry<String, Float> entry : TOOL_SPEEDS.entrySet()) {
-            if (itemName.startsWith(entry.getKey())) {
-                return entry.getValue();
-            }
-        }
-        return 1.0f;
-    }
-
     private static String makeMaterialNameForTag(TagKey<Block> tag) {
         return tag.location().getPath();
     }
@@ -90,16 +61,6 @@ public class MaterialsDataGenerator implements IDataGenerator {
                 mappedMaterials.stream().allMatch(it -> it.predicate().test(blockState));
 
         allMaterials.addFirst(new MaterialInfo(compositeMaterialName, compositePredicate));
-    }
-
-    private static void createCompositeMaterial(Map<String, Map<Item, Float>> allMaterials, List<String> combinedMaterials) {
-        String compositeMaterialName = String.join(";", combinedMaterials);
-
-        Map<Item, Float> resultingToolSpeeds = new LinkedHashMap<>();
-        combinedMaterials.stream()
-                .map(allMaterials::get)
-                .forEach(resultingToolSpeeds::putAll);
-        allMaterials.put(compositeMaterialName, resultingToolSpeeds);
     }
 
     public static List<MaterialInfo> getGlobalMaterialInfo() {
@@ -141,63 +102,62 @@ public class MaterialsDataGenerator implements IDataGenerator {
         return "materials";
     }
 
+    private static Map<String, Map<Item, Float>> getMiningSpeeds() {
+        var materials = getGlobalMaterialInfo();
+        Map<String, Map<Item, Float>> speeds = new LinkedHashMap<>();
+        var tools = getTools();
+
+        for (Block block : BuiltInRegistries.BLOCK) {
+            BlockState state = block.defaultBlockState();
+            String material = materialFor(state, materials);
+            Map<Item, Float> blockSpeeds = new LinkedHashMap<>();
+            tools.forEach((item, tool) -> {
+                float speed = tool.getMiningSpeed(state);
+                if (speed != 1.0f) blockSpeeds.put(item, speed);
+            });
+
+            var previous = speeds.putIfAbsent(material, blockSpeeds);
+            if (previous != null && !previous.equals(blockSpeeds)) {
+                throw new IllegalStateException("Inconsistent mining speeds for " + block + " in material " + material);
+            }
+        }
+        return speeds;
+    }
+
+    // Keep legacy names that no block uses directly, including parts of composite materials.
+    private static void addUnusedMaterials(Map<String, Map<Item, Float>> speeds) {
+        Map<String, Map<Item, Float>> tags = new LinkedHashMap<>();
+        forEachTool((item, tool) -> {
+            for (var rule : tool.rules()) {
+                rule.blocks().unwrapKey().ifPresent(tag -> {
+                    var values = tags.computeIfAbsent(makeMaterialNameForTag(tag), k -> new LinkedHashMap<>());
+                    rule.speed().ifPresent(speed -> values.put(item, speed));
+                });
+            }
+        });
+        tags.forEach(speeds::putIfAbsent);
+
+        var plants = tags.get(makeMaterialNameForTag(BlockTags.SWORD_EFFICIENT));
+        speeds.putIfAbsent("plant", plants);
+        speeds.putIfAbsent("gourd", plants);
+        speeds.putIfAbsent("vine_or_glow_lichen", tags.get(makeMaterialNameForTag(BlockTags.SHEARS_MINOR_BREAKING_SPEED)));
+        var leaves = new LinkedHashMap<>(tags.get(makeMaterialNameForTag(BlockTags.SHEARS_EXTREME_BREAKING_SPEED)));
+        leaves.putAll(plants);
+        speeds.putIfAbsent("leaves", leaves);
+
+        for (var parts : COMPOSITE_MATERIALS) {
+            speeds.computeIfAbsent(String.join(";", parts), key -> {
+                Map<Item, Float> combined = new LinkedHashMap<>();
+                for (String part : parts) combined.putAll(speeds.get(part));
+                return combined;
+            });
+        }
+    }
+
     @Override
     public JsonElement generateDataJson() {
-        Registry<Item> itemRegistry = DGU.getWorld().registryAccess().lookupOrThrow(Registries.ITEM);
-
-        Map<String, Map<Item, Float>> materialMiningSpeeds = new LinkedHashMap<>();
-        materialMiningSpeeds.put("default", new LinkedHashMap<>());
-
-        //Special materials used for shears and swords special mining speed logic
-        Map<Item, Float> leavesMaterialSpeeds = new LinkedHashMap<>();
-        Map<Item, Float> cowebMaterialSpeeds = new LinkedHashMap<>();
-        Map<Item, Float> plantMaterialSpeeds = new LinkedHashMap<>();
-        Map<Item, Float> gourdMaterialSpeeds = new LinkedHashMap<>();
-
-        materialMiningSpeeds.put(makeMaterialNameForTag(BlockTags.LEAVES), leavesMaterialSpeeds);
-        materialMiningSpeeds.put("coweb", cowebMaterialSpeeds);
-        materialMiningSpeeds.put("plant", plantMaterialSpeeds);
-        materialMiningSpeeds.put("gourd", gourdMaterialSpeeds);
-
-        //Shears need special handling because they do not follow normal rules like tools
-        leavesMaterialSpeeds.put(Items.SHEARS, 15.0f);
-        cowebMaterialSpeeds.put(Items.SHEARS, 15.0f);
-
-        Map<Item, Float> vineOrGlowLichenSpeeds = new LinkedHashMap<>();
-        vineOrGlowLichenSpeeds.put(Items.SHEARS, 2.0f);
-        materialMiningSpeeds.put("vine_or_glow_lichen", vineOrGlowLichenSpeeds);
-
-        Map<Item, Float> woolSpeeds = new LinkedHashMap<>();
-        woolSpeeds.put(Items.SHEARS, 5.0f);
-        materialMiningSpeeds.put("wool", woolSpeeds);
-
-        itemRegistry.forEach(item -> {
-            //Tools are handled rather easily and do not require anything else
-            if (item.components().get(DataComponents.TOOL) != null) {
-                item.components().get(DataComponents.TOOL).rules()
-                        .stream().map(rule -> rule.blocks())
-                        .forEach(blocks -> {
-                                    Optional<TagKey<Block>> tagKey = blocks.unwrapKey();
-                                    if (tagKey.isPresent()) {
-                                        String materialName = makeMaterialNameForTag(tagKey.get());
-
-                                        Map<Item, Float> materialSpeeds = materialMiningSpeeds.computeIfAbsent(materialName, k -> new LinkedHashMap<>());
-                                        float baseSpeed = getToolSpeed(item);
-                                        materialSpeeds.put(item, baseSpeed);
-                                    }
-                                }
-                        );
-
-                //Swords require special treatment
-                if (itemRegistry.getKey(item).getPath().contains("sword")) {
-                    cowebMaterialSpeeds.put(item, 15.0f);
-                    plantMaterialSpeeds.put(item, 1.5f);
-                    leavesMaterialSpeeds.put(item, 1.5f);
-                    gourdMaterialSpeeds.put(item, 1.5f);
-                }
-            }});
-
-        COMPOSITE_MATERIALS.forEach(values -> createCompositeMaterial(materialMiningSpeeds, values));
+        var materialMiningSpeeds = getMiningSpeeds();
+        addUnusedMaterials(materialMiningSpeeds);
 
         JsonObject resultObject = new JsonObject();
 
@@ -205,7 +165,7 @@ public class MaterialsDataGenerator implements IDataGenerator {
             JsonObject toolSpeedsObject = new JsonObject();
 
             for (var toolEntry : entry.getValue().entrySet()) {
-                int rawItemId = itemRegistry.getId(toolEntry.getKey());
+                int rawItemId = Item.getId(toolEntry.getKey());
                 toolSpeedsObject.addProperty(Integer.toString(rawItemId), toolEntry.getValue());
             }
             resultObject.add(entry.getKey(), toolSpeedsObject);
