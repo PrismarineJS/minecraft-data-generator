@@ -3,6 +3,7 @@ package dev.u9g.minecraftdatagenerator.generators;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.u9g.minecraftdatagenerator.util.DGU;
+import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
@@ -15,15 +16,10 @@ import net.minecraft.world.level.biome.Biome;
 import org.joml.Vector3fc;
 
 public class BiomesDataGenerator implements IDataGenerator {
-    private static String guessBiomeDimensionFromCategory(Biome biome) {
-        var biomeRegistry = DGU.getWorld().registryAccess().lookupOrThrow(Registries.BIOME);
-        if (biomeRegistry.wrapAsHolder(biome).is(BiomeTags.IS_NETHER)) {
-            return "nether";
-        } else if (biomeRegistry.wrapAsHolder(biome).is(BiomeTags.IS_END)) {
-            return "end";
-        } else {
-            return "overworld";
-        }
+    private static String getDimension(Holder<Biome> biome) {
+        if (biome.is(BiomeTags.IS_NETHER)) return "nether";
+        if (biome.is(BiomeTags.IS_END)) return "end";
+        return "overworld";
     }
 
     private static String guessCategoryBasedOnName(String name, String dimension) {
@@ -82,11 +78,11 @@ public class BiomesDataGenerator implements IDataGenerator {
     public static JsonObject generateBiomeInfo(Registry<Biome> registry, Biome biome) {
         JsonObject biomeDesc = new JsonObject();
         Identifier registryKey = registry.getKey(biome);
-        String localizationKey = String.format("biome.%s.%s", registryKey.getNamespace(), registryKey.getPath());
+        String localizationKey = registryKey.toLanguageKey("biome");
         String name = registryKey.getPath();
         biomeDesc.addProperty("id", registry.getId(biome));
         biomeDesc.addProperty("name", name);
-        String dimension = guessBiomeDimensionFromCategory(biome);
+        String dimension = getDimension(registry.wrapAsHolder(biome));
         biomeDesc.addProperty("category", guessCategoryBasedOnName(name, dimension));
         biomeDesc.addProperty("temperature", biome.getBaseTemperature());
         //biomeDesc.addProperty("precipitation", biome.getPrecipitation().getName());// - removed in 1.19.4
