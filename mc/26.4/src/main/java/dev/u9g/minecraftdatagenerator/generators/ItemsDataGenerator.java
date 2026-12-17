@@ -2,7 +2,6 @@ package dev.u9g.minecraftdatagenerator.generators;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
 import dev.u9g.minecraftdatagenerator.util.DGU;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
@@ -10,20 +9,23 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Collectors;
 
 public class ItemsDataGenerator implements IDataGenerator {
 
     private static List<Item> calculateItemsToRepairWith(Registry<Item> itemRegistry, Item sourceItem) {
-        ItemStack sourceItemStack = new ItemStack(sourceItem);
-        return itemRegistry.stream()
-                .filter(otherItem -> sourceItemStack.isValidRepairItem(new ItemStack(otherItem)))
-                .collect(Collectors.toList());
+        var repairable = sourceItem.components().get(DataComponents.REPAIRABLE);
+        if (repairable == null) return List.of();
+
+        // Keep registry order even when the repair ingredient tag is ordered differently.
+        return repairable.items().stream()
+                .map(Holder::value)
+                .sorted(Comparator.comparingInt(itemRegistry::getId))
+                .toList();
     }
 
     public static JsonObject generateItem(Registry<Item> itemRegistry, Item item) {
