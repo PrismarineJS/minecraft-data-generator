@@ -26,8 +26,6 @@ import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -35,8 +33,6 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 public class BlocksDataGenerator implements IDataGenerator {
-
-    private static final Logger logger = LoggerFactory.getLogger(BlocksDataGenerator.class);
 
     private static List<Item> getItemsEffectiveForBlock(BlockState blockState) {
         return DGU.getWorld().registryAccess().lookupOrThrow(Registries.ITEM).stream()
@@ -100,29 +96,6 @@ public class BlocksDataGenerator implements IDataGenerator {
         return propertyObject;
     }
 
-    private static String findMatchingBlockMaterial(BlockState blockState, List<MaterialsDataGenerator.MaterialInfo> materials) {
-        List<MaterialsDataGenerator.MaterialInfo> matchingMaterials = materials.stream()
-                .filter(material -> material.getPredicate().test(blockState))
-                .collect(Collectors.toList());
-
-        if (matchingMaterials.size() > 1) {
-            var firstMaterial = matchingMaterials.getFirst();
-            var otherMaterials = matchingMaterials.subList(1, matchingMaterials.size());
-
-            if (!otherMaterials.stream().allMatch(firstMaterial::includesMaterial)) {
-                logger.error("Block {} matches multiple materials: {}", blockState.getBlock(), matchingMaterials);
-            }
-        }
-        if (matchingMaterials.isEmpty()) {
-            return "default";
-        }
-        return matchingMaterials.stream()
-                .filter(material -> !material.getMaterialName().startsWith("incorrect_for_"))
-                .findFirst()
-                .map(MaterialsDataGenerator.MaterialInfo::getMaterialName)
-                .orElseGet(() -> matchingMaterials.getFirst().getMaterialName());
-    }
-
     public static JsonObject generateBlock(List<MaterialsDataGenerator.MaterialInfo> materials, Block block) {
         JsonObject blockDesc = new JsonObject();
         Registry<Block> blockRegistry = DGU.getWorld().registryAccess().lookupOrThrow(Registries.BLOCK);
@@ -147,7 +120,7 @@ public class BlocksDataGenerator implements IDataGenerator {
 //                item.getMiningSpeedMultiplier(item.getDefaultStack(), defaultState) // value
 //        ));
 //        blockDesc.add("effectiveTools", effTools);
-        blockDesc.addProperty("material", findMatchingBlockMaterial(defaultState, materials));
+        blockDesc.addProperty("material", MaterialsDataGenerator.materialFor(defaultState, materials));
 
         blockDesc.addProperty("transparent", !defaultState.canOcclude());
         blockDesc.addProperty("emitLight", defaultState.getLightEmission());

@@ -1,28 +1,27 @@
 package dev.u9g.minecraftdatagenerator.generators;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.u9g.minecraftdatagenerator.util.DGU;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.Tool;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.*;
+import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-//TODO entire idea of linking materials to tool speeds is obsolete and just wrong now,
-//TODO but we kinda have to support it to let old code work for computing digging times,
-//TODO so for now we will handle materials as "virtual" ones based on which tools can break blocks
 public class MaterialsDataGenerator implements IDataGenerator {
 
     private static final List<ImmutableList<String>> COMPOSITE_MATERIALS = ImmutableList.<ImmutableList<String>>builder()
@@ -34,6 +33,13 @@ public class MaterialsDataGenerator implements IDataGenerator {
             .add(ImmutableList.of(makeMaterialNameForTag(BlockTags.LEAVES), makeMaterialNameForTag(BlockTags.MINEABLE_WITH_AXE), makeMaterialNameForTag(BlockTags.MINEABLE_WITH_HOE)))
             .add(ImmutableList.of("vine_or_glow_lichen", "plant", makeMaterialNameForTag(BlockTags.MINEABLE_WITH_AXE)
             )).build();
+
+    private static void forEachTool(BiConsumer<Item, Tool> consumer) {
+        BuiltInRegistries.ITEM.forEach(item -> {
+            var tool = item.components().get(DataComponents.TOOL);
+            if (tool != null) consumer.accept(item, tool);
+        });
+    }
 
     private static final Map<String, Float> TOOL_SPEEDS = new HashMap<>() {{
         // Base speeds for each tool type
@@ -69,15 +75,14 @@ public class MaterialsDataGenerator implements IDataGenerator {
 
         List<MaterialInfo> mappedMaterials = combinedMaterials.stream()
                 .map(otherName -> allMaterials.stream()
-                        .filter(other -> other.getMaterialName().equals(otherName))
+                        .filter(other -> other.name().equals(otherName))
                         .findFirst().orElseThrow(() -> new RuntimeException("Material not found with name " + otherName)))
                 .collect(Collectors.toList());
 
         Predicate<BlockState> compositePredicate = blockState ->
-                mappedMaterials.stream().allMatch(it -> it.getPredicate().test(blockState));
+                mappedMaterials.stream().allMatch(it -> it.predicate().test(blockState));
 
-        MaterialInfo materialInfo = new MaterialInfo(compositeMaterialName, compositePredicate).includes(mappedMaterials);
-        allMaterials.addFirst(materialInfo);
+        allMaterials.addFirst(new MaterialInfo(compositeMaterialName, compositePredicate));
     }
 
     private static void createCompositeMaterial(Map<String, Map<Item, Float>> allMaterials, List<String> combinedMaterials) {
@@ -106,22 +111,17 @@ public class MaterialsDataGenerator implements IDataGenerator {
 
         HashSet<String> uniqueMaterialNames = new HashSet<>();
 
-        Registry<Item> itemRegistry = DGU.getWorld().registryAccess().lookupOrThrow(Registries.ITEM);
-        itemRegistry.forEach(item -> {
-            if (item.components().get(DataComponents.TOOL) != null) {
-                item.components().get(DataComponents.TOOL).rules()
-                        .stream().map(rule -> rule.blocks())
-                        .forEach(blocks -> {
-                            Optional<TagKey<Block>> tagKey = blocks.unwrapKey();
-                            if (tagKey.isPresent()) {
-                                String materialName = makeMaterialNameForTag((tagKey.get()));
-
-                                if (!uniqueMaterialNames.contains(materialName)) {
-                                    uniqueMaterialNames.add(materialName);
-                                    resultList.add(new MaterialInfo(materialName, blockState -> blockState.is(blocks)));
-                                }
-                            }
-                        });
+        forEachTool((item, tool) -> {
+            for (var rule : tool.rules()) {
+                // Drop restrictions alone do not define a mining speed.
+                if (rule.speed().isEmpty()) continue;
+                var blocks = rule.blocks();
+                blocks.unwrapKey().ifPresent(tag -> {
+                    String materialName = makeMaterialNameForTag(tag);
+                    if (uniqueMaterialNames.add(materialName)) {
+                        resultList.add(new MaterialInfo(materialName, blockState -> blockState.is(blocks)));
+                    }
+                });
             }
         });
 
@@ -207,36 +207,13 @@ public class MaterialsDataGenerator implements IDataGenerator {
         return resultObject;
     }
 
-    public static class MaterialInfo {
-        private final String materialName;
-        private final Predicate<BlockState> predicate;
-        private final List<MaterialInfo> includedMaterials = new ArrayList<>();
-
-        public MaterialInfo(String materialName, Predicate<BlockState> predicate) {
-            this.materialName = materialName;
-            this.predicate = predicate;
+    // Composite predicates come first so a block is assigned its most specific material.
+    static String materialFor(BlockState state, List<MaterialInfo> materials) {
+        for (var material : materials) {
+            if (material.predicate().test(state)) return material.name();
         }
-
-        protected MaterialInfo includes(List<MaterialInfo> otherMaterials) {
-            this.includedMaterials.addAll(otherMaterials);
-            return this;
-        }
-
-        public String getMaterialName() {
-            return materialName;
-        }
-
-        public Predicate<BlockState> getPredicate() {
-            return predicate;
-        }
-
-        public boolean includesMaterial(MaterialInfo materialInfo) {
-            return includedMaterials.contains(materialInfo);
-        }
-
-        @Override
-        public String toString() {
-            return materialName;
-        }
+        return "default";
     }
+
+    public record MaterialInfo(String name, Predicate<BlockState> predicate) {}
 }
