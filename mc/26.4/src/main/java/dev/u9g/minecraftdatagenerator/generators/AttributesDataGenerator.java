@@ -1,5 +1,6 @@
 package dev.u9g.minecraftdatagenerator.generators;
 
+import com.google.common.base.CaseFormat;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -22,12 +23,10 @@ public class AttributesDataGenerator implements IDataGenerator {
         var registry = DGU.getWorld().registryAccess().lookupOrThrow(Registries.ATTRIBUTE);
         for (Attribute attribute : registry) {
             JsonObject obj = new JsonObject();
-            String name = Objects.requireNonNull(registry.getKey(attribute)).getPath();
-            while(name.contains("_")) {
-                name = name.replaceFirst("_[a-z]", String.valueOf(Character.toUpperCase(name.charAt(name.indexOf("_") + 1))));
-            }
+            var key = Objects.requireNonNull(registry.getKey(attribute));
+            String name = CaseFormat.LOWER_UNDERSCORE.to(CaseFormat.LOWER_CAMEL, key.getPath());
             obj.addProperty("name", name);
-            obj.addProperty("resource", Objects.requireNonNull(registry.getKey(attribute)).toString());
+            obj.addProperty("resource", key.toString());
             obj.addProperty("min", ((RangedAttribute) attribute).getMinValue());
             obj.addProperty("max", ((RangedAttribute) attribute).getMaxValue());
             obj.addProperty("default", attribute.getDefaultValue());
