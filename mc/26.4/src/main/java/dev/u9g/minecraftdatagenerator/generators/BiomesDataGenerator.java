@@ -8,71 +8,70 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BiomeTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.ARGB;
 import net.minecraft.world.attribute.EnvironmentAttributeMap;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
 import org.joml.Vector3fc;
 
+import java.util.List;
+import java.util.Map;
+
 public class BiomesDataGenerator implements IDataGenerator {
+    private record CategoryRule(TagKey<Biome> tag, String category) {}
+
+    // First matching tag wins if a biome belongs to multiple groups.
+    private static final List<CategoryRule> CATEGORY_RULES = List.of(
+            new CategoryRule(BiomeTags.IS_NETHER, "nether"),
+            new CategoryRule(BiomeTags.IS_END, "the_end"),
+            new CategoryRule(BiomeTags.IS_CAVE, "underground"),
+            new CategoryRule(BiomeTags.IS_OCEAN, "ocean"),
+            new CategoryRule(BiomeTags.IS_BEACH, "beach"),
+            new CategoryRule(BiomeTags.IS_RIVER, "river"),
+            new CategoryRule(BiomeTags.IS_MOUNTAIN, "mountain"),
+            new CategoryRule(BiomeTags.IS_BADLANDS, "mesa"),
+            new CategoryRule(BiomeTags.IS_HILL, "extreme_hills"),
+            new CategoryRule(BiomeTags.IS_TAIGA, "taiga"),
+            new CategoryRule(BiomeTags.IS_JUNGLE, "jungle"),
+            new CategoryRule(BiomeTags.IS_FOREST, "forest"),
+            new CategoryRule(BiomeTags.IS_SAVANNA, "savanna")
+    );
+
+    // Preserve minecraft-data categories that differ from vanilla tags or lack a tag.
+    private static final Map<ResourceKey<Biome>, String> CATEGORY_OVERRIDES = Map.ofEntries(
+            Map.entry(Biomes.PLAINS, "plains"),
+            Map.entry(Biomes.SNOWY_PLAINS, "plains"),
+            Map.entry(Biomes.SUNFLOWER_PLAINS, "plains"),
+            Map.entry(Biomes.SWAMP, "swamp"),
+            Map.entry(Biomes.MANGROVE_SWAMP, "swamp"),
+            Map.entry(Biomes.DESERT, "desert"),
+            Map.entry(Biomes.MUSHROOM_FIELDS, "mushroom"),
+            Map.entry(Biomes.ICE_SPIKES, "ice"),
+            Map.entry(Biomes.STONY_SHORE, "beach"),
+            Map.entry(Biomes.FROZEN_RIVER, "ice"),
+            Map.entry(Biomes.FROZEN_PEAKS, "ice"),
+            Map.entry(Biomes.CHERRY_GROVE, "forest"),
+            Map.entry(Biomes.WINDSWEPT_FOREST, "forest")
+    );
+
+    private static String getCategory(Holder<Biome> biome) {
+        String override = CATEGORY_OVERRIDES.get(biome.unwrapKey().orElseThrow());
+        if (override != null) return override;
+
+        for (var rule : CATEGORY_RULES) {
+            if (biome.is(rule.tag())) return rule.category();
+        }
+        return "none";
+    }
+
     private static String getDimension(Holder<Biome> biome) {
         if (biome.is(BiomeTags.IS_NETHER)) return "nether";
         if (biome.is(BiomeTags.IS_END)) return "end";
         return "overworld";
-    }
-
-    private static String guessCategoryBasedOnName(String name, String dimension) {
-        if (dimension.equals("nether")) {
-            return "nether";
-        } else if (dimension.equals("end")) {
-            return "the_end";
-        }
-
-        if (name.contains("end")) {
-            System.out.println();
-        }
-
-        if (name.contains("hills")) {
-            return "extreme_hills";
-        } else if (name.contains("ocean")) {
-            return "ocean";
-        } else if (name.contains("plains")) {
-            return "plains";
-        } else if (name.contains("ice") || name.contains("frozen")) {
-            return "ice";
-        } else if (name.contains("jungle")) {
-            return "jungle";
-        } else if (name.contains("desert")) {
-            return "desert";
-        } else if (name.contains("forest") || name.contains("grove")) {
-            return "forest";
-        } else if (name.contains("taiga")) {
-            return "taiga";
-        } else if (name.contains("swamp")) {
-            return "swamp";
-        } else if (name.contains("river")) {
-            return "river";
-        } else if (name.equals("the_end")) {
-            return "the_end";
-        } else if (name.contains("mushroom")) {
-            return "mushroom";
-        } else if (name.contains("beach") || name.equals("stony_shore")) {
-            return "beach";
-        } else if (name.contains("savanna")) {
-            return "savanna";
-        } else if (name.contains("badlands")) {
-            return "mesa";
-        } else if (name.contains("peaks") || name.equals("snowy_slopes") || name.equals("meadow")) {
-            return "mountain";
-        } else if (name.equals("the_void")) {
-            return "none";
-        } else if (name.contains("cave") || name.equals("deep_dark")) {
-            return "underground";
-        } else {
-            System.out.println("Unable to find biome category for biome with name: '" + name + "'");
-            return "none";
-        }
     }
 
     public static JsonObject generateBiomeInfo(Registry<Biome> registry, Biome biome) {
@@ -82,13 +81,13 @@ public class BiomesDataGenerator implements IDataGenerator {
         String name = registryKey.getPath();
         biomeDesc.addProperty("id", registry.getId(biome));
         biomeDesc.addProperty("name", name);
-        String dimension = getDimension(registry.wrapAsHolder(biome));
-        biomeDesc.addProperty("category", guessCategoryBasedOnName(name, dimension));
+        var holder = registry.wrapAsHolder(biome);
+        biomeDesc.addProperty("category", getCategory(holder));
         biomeDesc.addProperty("temperature", biome.getBaseTemperature());
         //biomeDesc.addProperty("precipitation", biome.getPrecipitation().getName());// - removed in 1.19.4
         biomeDesc.addProperty("has_precipitation", biome.hasPrecipitation());
         //biomeDesc.addProperty("depth", biome.getDepth()); - Doesn't exist anymore in minecraft source
-        biomeDesc.addProperty("dimension", dimension);
+        biomeDesc.addProperty("dimension", getDimension(holder));
         biomeDesc.addProperty("displayName", DGU.translateText(localizationKey));
         // In 1.21.11, sky color moved to EnvironmentAttributes
         // In 26.3, RGB color attributes are stored as Vector3fc instead of packed ints
