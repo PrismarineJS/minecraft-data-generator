@@ -6,13 +6,14 @@ import com.google.gson.JsonObject;
 import dev.u9g.minecraftdatagenerator.util.DGU;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
-import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.Tool;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.AirBlock;
 import net.minecraft.world.level.block.Block;
@@ -30,14 +31,15 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Map;
 
 public class BlocksDataGenerator implements IDataGenerator {
 
-    private static List<Item> getItemsEffectiveForBlock(BlockState blockState) {
-        return DGU.getWorld().registryAccess().lookupOrThrow(Registries.ITEM).stream()
-                .filter(item -> item.getDefaultInstance().isCorrectToolForDrops(blockState))
-                .collect(Collectors.toList());
+    private static List<Item> getItemsEffectiveForBlock(BlockState state, Map<Item, Tool> tools) {
+        return tools.entrySet().stream()
+                .filter(entry -> entry.getValue().isCorrectForDrops(state))
+                .map(Map.Entry::getKey)
+                .toList();
     }
 
     private static void populateDropsIfPossible(BlockState blockState, Item firstToolItem, List<ItemStack> outDrops) {
@@ -96,15 +98,16 @@ public class BlocksDataGenerator implements IDataGenerator {
         return propertyObject;
     }
 
-    public static JsonObject generateBlock(List<MaterialsDataGenerator.MaterialInfo> materials, Block block) {
+    private static JsonObject generateBlock(List<MaterialsDataGenerator.MaterialInfo> materials,
+                                            Map<Item, Tool> tools, Block block) {
         JsonObject blockDesc = new JsonObject();
-        Registry<Block> blockRegistry = DGU.getWorld().registryAccess().lookupOrThrow(Registries.BLOCK);
+        Registry<Block> blockRegistry = BuiltInRegistries.BLOCK;
 
         List<BlockState> blockStates = block.getStateDefinition().getPossibleStates();
         BlockState defaultState = block.defaultBlockState();
         Identifier registryKey = blockRegistry.getKey(block);
         String localizationKey = block.getDescriptionId();
-        List<Item> effectiveTools = getItemsEffectiveForBlock(defaultState);
+        List<Item> effectiveTools = getItemsEffectiveForBlock(defaultState, tools);
 
         blockDesc.addProperty("id", blockRegistry.getId(block));
         blockDesc.addProperty("name", registryKey.getPath());
@@ -114,12 +117,6 @@ public class BlocksDataGenerator implements IDataGenerator {
         blockDesc.addProperty("resistance", block.getExplosionResistance());
         blockDesc.addProperty("stackSize", block.asItem().getDefaultMaxStackSize());
         blockDesc.addProperty("diggable", block.defaultDestroyTime() != -1.0f && !(block instanceof AirBlock) && !(block instanceof LiquidBlock));
-//        JsonObject effTools = new JsonObject();
-//        effectiveTools.forEach(item -> effTools.addProperty(
-//                String.valueOf(Registry.ITEM.getRawId(item)), // key
-//                item.getMiningSpeedMultiplier(item.getDefaultStack(), defaultState) // value
-//        ));
-//        blockDesc.add("effectiveTools", effTools);
         blockDesc.addProperty("material", MaterialsDataGenerator.materialFor(defaultState, materials));
 
         blockDesc.addProperty("transparent", !defaultState.canOcclude());
@@ -138,10 +135,9 @@ public class BlocksDataGenerator implements IDataGenerator {
 
         //Only add harvest tools if tool is required for harvesting this block
         if (defaultState.requiresCorrectToolForDrops()) {
-            Registry<Item> itemRegistry = DGU.getWorld().registryAccess().lookupOrThrow(Registries.ITEM);
             JsonObject effectiveToolsObject = new JsonObject();
             for (Item effectiveItem : effectiveTools) {
-                effectiveToolsObject.addProperty(Integer.toString(itemRegistry.getId(effectiveItem)), true);
+                effectiveToolsObject.addProperty(Integer.toString(Item.getId(effectiveItem)), true);
             }
             blockDesc.add("harvestTools", effectiveToolsObject);
         }
@@ -150,9 +146,8 @@ public class BlocksDataGenerator implements IDataGenerator {
         populateDropsIfPossible(defaultState, effectiveTools.isEmpty() ? Items.AIR : effectiveTools.getFirst(), actualBlockDrops);
 
         JsonArray dropsArray = new JsonArray();
-        Registry<Item> itemRegistry = DGU.getWorld().registryAccess().lookupOrThrow(Registries.ITEM);
         for (ItemStack dropStack : actualBlockDrops) {
-            dropsArray.add(itemRegistry.getId(dropStack.getItem()));
+            dropsArray.add(Item.getId(dropStack.getItem()));
         }
         blockDesc.add("drops", dropsArray);
 
@@ -171,9 +166,10 @@ public class BlocksDataGenerator implements IDataGenerator {
     public JsonArray generateDataJson() {
         JsonArray resultBlocksArray = new JsonArray();
         List<MaterialsDataGenerator.MaterialInfo> availableMaterials = MaterialsDataGenerator.getGlobalMaterialInfo();
-        Registry<Block> blockRegistry = DGU.getWorld().registryAccess().lookupOrThrow(Registries.BLOCK);
+        Registry<Block> blockRegistry = BuiltInRegistries.BLOCK;
 
-        blockRegistry.forEach(block -> resultBlocksArray.add(generateBlock(availableMaterials, block)));
+        var tools = MaterialsDataGenerator.getTools();
+        blockRegistry.forEach(block -> resultBlocksArray.add(generateBlock(availableMaterials, tools, block)));
         return resultBlocksArray;
     }
 }

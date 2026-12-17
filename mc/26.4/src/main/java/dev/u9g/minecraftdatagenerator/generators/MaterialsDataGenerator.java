@@ -41,6 +41,13 @@ public class MaterialsDataGenerator implements IDataGenerator {
         });
     }
 
+    static Map<Item, Tool> getTools() {
+        // Preserve registry order when choosing the first suitable tool for loot generation.
+        Map<Item, Tool> tools = new LinkedHashMap<>();
+        forEachTool(tools::put);
+        return tools;
+    }
+
     private static final Map<String, Float> TOOL_SPEEDS = new HashMap<>() {{
         // Base speeds for each tool type
         put("wooden", 2.0f);
