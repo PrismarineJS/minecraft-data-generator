@@ -9,7 +9,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -24,16 +24,19 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
 public class BlocksDataGenerator implements IDataGenerator {
+
+    private static final int DROP_SAMPLES = 256;
 
     private static List<Item> getItemsEffectiveForBlock(BlockState state, Map<Item, Tool> tools) {
         return tools.entrySet().stream()
@@ -42,23 +45,27 @@ public class BlocksDataGenerator implements IDataGenerator {
                 .toList();
     }
 
-    private static void populateDropsIfPossible(BlockState blockState, Item firstToolItem, List<ItemStack> outDrops) {
-        MinecraftServer minecraftServer = DGU.getCurrentlyRunningServer();
-        if (minecraftServer != null) {
-            //If we have local world context, we can actually evaluate loot tables and determine actual data
-            ServerLevel serverWorld = minecraftServer.overworld();
-            LootParams.Builder lootContextParameterSet = new LootParams.Builder(serverWorld)
-                    .withParameter(LootContextParams.BLOCK_STATE, blockState)
-                    .withParameter(LootContextParams.ORIGIN, Vec3.ZERO)
-                    .withParameter(LootContextParams.TOOL, firstToolItem.getDefaultInstance());
-            outDrops.addAll(blockState.getDrops(lootContextParameterSet));
-        } else {
-            //If we're lacking world context to correctly determine drops, assume that default drop is ItemBlock stack in quantity of 1
-            Item itemBlock = blockState.getBlock().asItem();
-            if (itemBlock != Items.AIR) {
-                outDrops.add(itemBlock.getDefaultInstance());
+    private static Collection<Item> getDrops(BlockState state, Item tool) {
+        MinecraftServer server = DGU.getCurrentlyRunningServer();
+        var key = state.getBlock().getLootTable();
+        if (key.isEmpty()) return List.of();
+
+        var table = server.reloadableRegistries().getLootTable(key.get());
+        LootParams params = new LootParams.Builder(server.overworld())
+                .withParameter(LootContextParams.BLOCK_STATE, state)
+                .withParameter(LootContextParams.ORIGIN, Vec3.ZERO)
+                .withParameter(LootContextParams.TOOL, tool.getDefaultInstance())
+                .create(LootContextParamSets.BLOCK);
+
+        // Sample chance-based drops independently of world seed and block iteration order.
+        RandomSource random = RandomSource.create(1L);
+        var drops = new LinkedHashSet<Item>();
+        for (int i = 0; i < DROP_SAMPLES; i++) {
+            for (ItemStack stack : table.getRandomItems(params, random)) {
+                if (!stack.isEmpty()) drops.add(stack.getItem());
             }
         }
+        return drops;
     }
 
     private static String getPropertyTypeName(Property<?> property) {
@@ -142,12 +149,10 @@ public class BlocksDataGenerator implements IDataGenerator {
             blockDesc.add("harvestTools", effectiveToolsObject);
         }
 
-        List<ItemStack> actualBlockDrops = new ArrayList<>();
-        populateDropsIfPossible(defaultState, effectiveTools.isEmpty() ? Items.AIR : effectiveTools.getFirst(), actualBlockDrops);
-
+        Item tool = effectiveTools.isEmpty() ? Items.AIR : effectiveTools.getFirst();
         JsonArray dropsArray = new JsonArray();
-        for (ItemStack dropStack : actualBlockDrops) {
-            dropsArray.add(Item.getId(dropStack.getItem()));
+        for (Item drop : getDrops(defaultState, tool)) {
+            dropsArray.add(Item.getId(drop));
         }
         blockDesc.add("drops", dropsArray);
 
