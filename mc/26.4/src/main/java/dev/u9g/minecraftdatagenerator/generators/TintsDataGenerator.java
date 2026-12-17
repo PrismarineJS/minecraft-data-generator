@@ -10,6 +10,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.level.FoliageColor;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
@@ -39,36 +40,31 @@ public class TintsDataGenerator implements IDataGenerator {
 
         for (int redstoneLevel : RedstoneWireBlock.POWER.getPossibleValues()) {
             // Remove the unintended alpha channel from the redstone tint color
-            int color = removeAlphaChannel(RedstoneWireBlock.getColorForPower(redstoneLevel));
+            int color = ARGB.transparent(RedstoneWireBlock.getColorForPower(redstoneLevel));
             resultColors.put(redstoneLevel, color);
         }
         return resultColors;
     }
 
-    private static int removeAlphaChannel(int color) {
-        float r = (float) (color >> 16 & 0xFF) / 255;
-        float g = (float) (color >> 8 & 0xFF) / 255;
-        float b = (float) (color & 0xFF) / 255;
-        return ((int)(r * 255) << 16) | ((int)(g * 255) << 8) | (int)(b * 255);
-    }
-
-    private static int getBlockColor(Block block) {
-        return BlockColors.createDefault().getTintSource(block.defaultBlockState(), 0).colorInWorld(block.defaultBlockState(), EmptyRenderBlockView.INSTANCE, BlockPos.ZERO);
+    private static int getBlockColor(BlockColors colors, Block block) {
+        var state = block.defaultBlockState();
+        return colors.getTintSource(state, 0).colorInWorld(state, EmptyRenderBlockView.INSTANCE, BlockPos.ZERO);
     }
 
     public static Map<Block, Integer> generateConstantTintColors() {
+        BlockColors colors = BlockColors.createDefault();
         Map<Block, Integer> resultColors = new LinkedHashMap<>();
 
         resultColors.put(Blocks.BIRCH_LEAVES, FoliageColor.FOLIAGE_BIRCH);
         resultColors.put(Blocks.SPRUCE_LEAVES, FoliageColor.FOLIAGE_EVERGREEN);
 
-        resultColors.put(Blocks.LILY_PAD, getBlockColor(Blocks.LILY_PAD));
-        resultColors.put(Blocks.ATTACHED_MELON_STEM, getBlockColor(Blocks.ATTACHED_MELON_STEM));
-        resultColors.put(Blocks.ATTACHED_PUMPKIN_STEM, getBlockColor(Blocks.ATTACHED_PUMPKIN_STEM));
+        resultColors.put(Blocks.LILY_PAD, getBlockColor(colors, Blocks.LILY_PAD));
+        resultColors.put(Blocks.ATTACHED_MELON_STEM, getBlockColor(colors, Blocks.ATTACHED_MELON_STEM));
+        resultColors.put(Blocks.ATTACHED_PUMPKIN_STEM, getBlockColor(colors, Blocks.ATTACHED_PUMPKIN_STEM));
 
         //not really constant, depend on the block age, but kinda have to be handled since textures are literally white without them
-        resultColors.put(Blocks.MELON_STEM, getBlockColor(Blocks.MELON_STEM));
-        resultColors.put(Blocks.PUMPKIN_STEM, getBlockColor(Blocks.PUMPKIN_STEM));
+        resultColors.put(Blocks.MELON_STEM, getBlockColor(colors, Blocks.MELON_STEM));
+        resultColors.put(Blocks.PUMPKIN_STEM, getBlockColor(colors, Blocks.PUMPKIN_STEM));
 
         return resultColors;
     }
