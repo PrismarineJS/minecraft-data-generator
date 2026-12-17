@@ -6,7 +6,6 @@ import dev.u9g.minecraftdatagenerator.util.DGU;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -35,30 +34,25 @@ public class EntitiesDataGenerator implements IDataGenerator {
         entityDesc.addProperty("width", entityType.getDimensions().width());
         entityDesc.addProperty("height", entityType.getDimensions().height());
 
-        String entityTypeString = "UNKNOWN";
-        MinecraftServer minecraftServer = DGU.getCurrentlyRunningServer();
-
-        if (minecraftServer != null) {
-            Entity entityObject = entityType.create(minecraftServer.overworld(), EntitySpawnReason.NATURAL);
-            entityTypeString = entityObject != null ? getEntityTypeForClass(entityObject.getClass()) : "unknown";
-        }
         if (entityType == EntityTypes.PLAYER) {
-            entityTypeString = "player";
+            entityDesc.addProperty("type", "player");
+            entityDesc.addProperty("category", "UNKNOWN");
+            return entityDesc;
         }
 
-        entityDesc.addProperty("type", entityTypeString);
-        entityDesc.addProperty("category", getCategoryFrom(entityType));
-
+        Entity entity = entityType.create(DGU.getWorld(), EntitySpawnReason.NATURAL);
+        if (entity == null) {
+            throw new IllegalStateException("Could not create entity " + registryKey);
+        }
+        Class<? extends Entity> entityClass = entity.getClass();
+        entity.discard();
+        entityDesc.addProperty("type", getEntityTypeForClass(entityClass));
+        entityDesc.addProperty("category", getCategoryFrom(entityClass));
         return entityDesc;
     }
 
-    private static String getCategoryFrom(EntityType<?> entityType) {
-        if (entityType == EntityTypes.PLAYER) return "UNKNOWN";
-        Entity entity = entityType.create(DGU.getWorld(), EntitySpawnReason.NATURAL);
-        if (entity == null)
-            throw new Error("Entity was null after trying to create a: " + DGU.translateText(entityType.getDescriptionId()));
-        entity.discard();
-        String packageName = entity.getClass().getPackageName();
+    private static String getCategoryFrom(Class<? extends Entity> entityClass) {
+        String packageName = entityClass.getPackageName();
 
         // Use a more flexible approach to handle sub-packages
         if (packageName.equals("net.minecraft.world.entity.decoration") ||
@@ -86,9 +80,6 @@ public class EntitiesDataGenerator implements IDataGenerator {
         }
     }
 
-    //Honestly, both "type" and "category" fields in the schema and examples do not contain any useful information
-    //Since category is optional, I will just leave it out, and for type I will assume general entity classification
-    //by the Entity class hierarchy (which has some weirdness too by the way)
     private static String getEntityTypeForClass(Class<? extends Entity> entityClass) {
         //Top-level classifications
         if (WaterAnimal.class.isAssignableFrom(entityClass)) {
