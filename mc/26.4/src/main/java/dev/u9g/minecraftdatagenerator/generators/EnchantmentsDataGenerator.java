@@ -16,16 +16,6 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import java.util.List;
 
 public class EnchantmentsDataGenerator implements IDataGenerator {
-    private static String getRarityName(int weight) {
-        return switch (weight) {
-            case 10 -> "common";
-            case 5 -> "uncommon";
-            case 2 -> "rare";
-            case 1 -> "very_rare";
-            default -> null;
-        };
-    }
-
     public static String getEnchantmentTargetName(HolderSet<Item> target) {
         TagKey<Item> tagKey = target.unwrapKey().orElseThrow();
         return tagKey.location().getPath().split("/")[1];
@@ -71,20 +61,7 @@ public class EnchantmentsDataGenerator implements IDataGenerator {
         }
         enchantmentDesc.add("exclude", excludes);
         enchantmentDesc.addProperty("category", getEnchantmentTargetName(enchantment.definition().supportedItems()));
-        JsonArray supportedItems = new JsonArray();
-        Registry<Item> itemRegistry = DGU.getWorld().registryAccess().lookupOrThrow(Registries.ITEM);
-        itemRegistry.forEach(item -> {
-            if (enchantment.canEnchant(item.getDefaultInstance())) {
-                supportedItems.add(itemRegistry.getKey(item).getPath());
-            }
-        });
-        enchantmentDesc.add("supportedItems", supportedItems);
-        int weight = enchantment.definition().weight();
-        enchantmentDesc.addProperty("weight", weight);
-        String rarity = getRarityName(weight);
-        if (rarity != null) {
-            enchantmentDesc.addProperty("rarity", rarity);
-        }
+        enchantmentDesc.addProperty("weight", enchantment.definition().weight());
         enchantmentDesc.addProperty("tradeable", enchantmentEntry.is(EnchantmentTags.TRADEABLE));
         enchantmentDesc.addProperty("discoverable", enchantmentEntry.is(EnchantmentTags.ON_RANDOM_LOOT));
 
