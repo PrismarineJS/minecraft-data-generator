@@ -2,9 +2,11 @@ package dev.u9g.minecraftdatagenerator.generators;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.mojang.serialization.JsonOps;
 import dev.u9g.minecraftdatagenerator.util.DGU;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -13,6 +15,7 @@ import net.minecraft.world.item.enchantment.Enchantment;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 public class ItemsDataGenerator implements IDataGenerator {
@@ -65,6 +68,15 @@ public class ItemsDataGenerator implements IDataGenerator {
             int maxDurability = Objects.requireNonNull(item.components().get(DataComponents.MAX_DAMAGE));
             itemDesc.addProperty("maxDurability", maxDurability);
         }
+
+        // The item's default components, in the same JSON form as an item stack's "components" in commands and data packs
+        var ops = DGU.getWorld().registryAccess().createSerializationContext(JsonOps.INSTANCE);
+        JsonObject encoded = DataComponentMap.CODEC.encodeStart(ops, item.components()).getOrThrow().getAsJsonObject();
+        JsonObject components = new JsonObject();
+        encoded.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> components.add(entry.getKey(), entry.getValue()));
+        itemDesc.add("components", components);
         return itemDesc;
     }
 
