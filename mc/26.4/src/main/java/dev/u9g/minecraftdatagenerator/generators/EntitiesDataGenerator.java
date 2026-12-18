@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import dev.u9g.minecraftdatagenerator.util.DGU;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
@@ -18,7 +19,12 @@ import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.fish.WaterAnimal;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
+
+import java.lang.reflect.Modifier;
+import java.util.Locale;
+import java.util.TreeMap;
 
 public class EntitiesDataGenerator implements IDataGenerator {
     public static JsonObject generateEntity(Registry<EntityType<?>> entityRegistry, EntityType<?> entityType) {
@@ -37,6 +43,7 @@ public class EntitiesDataGenerator implements IDataGenerator {
         if (entityType == EntityTypes.PLAYER) {
             entityDesc.addProperty("type", "player");
             entityDesc.addProperty("category", "UNKNOWN");
+            entityDesc.add("metadataKeys", metadataKeys(Player.class));
             return entityDesc;
         }
 
@@ -48,7 +55,36 @@ public class EntitiesDataGenerator implements IDataGenerator {
         entity.discard();
         entityDesc.addProperty("type", getEntityTypeForClass(entityClass));
         entityDesc.addProperty("category", getCategoryFrom(entityClass));
+        entityDesc.add("metadataKeys", metadataKeys(entityClass));
         return entityDesc;
+    }
+
+    private static JsonArray metadataKeys(Class<? extends Entity> entityClass) {
+        // Accessor IDs are packet indices, including fields inherited from base classes.
+        var keys = new TreeMap<Integer, String>();
+        for (Class<?> type = entityClass; Entity.class.isAssignableFrom(type); type = type.getSuperclass()) {
+            for (var field : type.getDeclaredFields()) {
+                if (field.getType() != EntityDataAccessor.class || !Modifier.isStatic(field.getModifiers())) continue;
+                field.setAccessible(true);
+                try {
+                    var accessor = (EntityDataAccessor<?>) field.get(null);
+                    // Match minecraft-data's extractPcEntityMetadata naming convention.
+                    String name = field.getName().replaceFirst("DATA_", "").replaceFirst("_ID", "")
+                            .replaceFirst("ID_", "").toLowerCase(Locale.ROOT);
+                    if (keys.put(accessor.id(), name) != null) {
+                        throw new IllegalStateException("Duplicate metadata index for " + field);
+                    }
+                } catch (IllegalAccessException e) {
+                    throw new IllegalStateException("Cannot read " + field, e);
+                }
+            }
+        }
+        JsonArray result = new JsonArray();
+        keys.forEach((id, name) -> {
+            if (id != result.size()) throw new IllegalStateException("Missing metadata index " + result.size() + " for " + entityClass);
+            result.add(name);
+        });
+        return result;
     }
 
     private static String getCategoryFrom(Class<? extends Entity> entityClass) {
