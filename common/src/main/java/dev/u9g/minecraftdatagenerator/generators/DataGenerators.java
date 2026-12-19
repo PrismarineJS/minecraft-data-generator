@@ -62,6 +62,7 @@ public class DataGenerators {
                 String outputFileName = "%s.json".formatted(dataGenerator.getDataName());
                 JsonElement outputElement = dataGenerator.generateDataJson();
                 Path outputFilePath = outputDirectory.resolve(outputFileName);
+                Files.createDirectories(outputFilePath.getParent());
 
                 try (Writer writer = Files.newBufferedWriter(outputFilePath, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
                     JsonWriter jsonWriter = new JsonWriter(writer);

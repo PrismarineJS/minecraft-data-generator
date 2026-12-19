@@ -11,7 +11,7 @@ import java.util.TreeMap;
 public class EntityMetadataSerializersDataGenerator implements IDataGenerator {
     @Override
     public String getDataName() {
-        return "entityMetadataSerializers";
+        return "metadata/entityMetadataSerializers";
     }
 
     @Override
