@@ -7,7 +7,6 @@
     "BiomeAccessor",
     "BlockAccessor",
     "EndPortalFrameBlockAccessor",
-    "EndPortalFrameBlockMixin",
     "LanguageAccessor",
     "MiningToolItemAccessor",
     "NoteBlockAccessor",
