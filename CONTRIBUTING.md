@@ -20,8 +20,8 @@ On Windows, use `gradlew.bat` in place of `./gradlew` for Gradle commands.
 ## Repository layout
 
 - `common/`: shared extraction logic.
-- `mc/<version>/`: version-specific source and build.
-- `versions.json`: supported versions.
+- `legacy/`, `yarn/` and `mojmap/` share source within each mapping group.
+- `versions.json` lists the targets in each group.
 - `tools/`: version tooling.
 - `.github/commands/`: automation helpers.
 
@@ -29,10 +29,14 @@ On Windows, use `gradlew.bat` in place of `./gradlew` for Gradle commands.
 
 ```bash
 npm install
-./gradlew :mc:<version>:runServer
+./gradlew :mojmap:26.3:runServer
 ```
 
-Replace `<version>` with a directory listed in `versions.json`. The generator runs a server on the client classpath. Review its output under `mc/<version>/run/minecraft-data`. Compare output with the previous version and authoritative game behavior. Do not commit generated run directories. Verify that every `mc/` directory appears in `versions.json`. Use `npm run bump -- <version>` for a new version, then review and fix the copied implementation. For tooling changes, use the StandardJS conventions already configured in `package.json`.
+Use the group and target from `versions.json`. Edit the group's `src/main/` files.
+Run the targets on both sides of each changed Stonecutter condition.
+Compare the generated files under `<group>/versions/<target>/run/server/minecraft-data/` with the previous output for the same target.
+Do not commit generated files. For new releases, follow [the version instructions](README.md#adding-a-new-version).
+For tooling changes, use the StandardJS conventions in `package.json`.
 
 Run the relevant checks before review. State the command and result in the pull request.
 If a check cannot run, explain the missing dependency or service. Do not claim it passed.

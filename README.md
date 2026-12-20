@@ -1,57 +1,52 @@
 # minecraft-data-generator
 
-This tool generates minecraft-data files based on a running a server on client classpath using a fabric mod.
-The supported versions are enumerated in versions.json. 
-
-Every version has its own directory.
+This Fabric mod runs a Minecraft server with the client classpath and exports JSON for [minecraft-data](https://github.com/PrismarineJS/minecraft-data).
 
 ## Usage
 
-You can put any version that has a directory into the command below.
-Just replace `<version>` with the version you want to generate.
+Use JDK 21 to run Gradle. Gradle selects a Java 25 toolchain for Minecraft 26.x.
+Find the target in [versions.json](versions.json). Its group determines the Gradle task and source directory.
 
-For Linux/Mac OS:
+| Group | Mappings | Example |
+| --- | --- | --- |
+| `legacy` | Legacy Yarn | `./gradlew :legacy:1.7:runServer` |
+| `yarn` | Yarn, including snapshot `22w19a` | `./gradlew :yarn:1.21.3:runServer` |
+| `mojmap` | Mojang names, including unobfuscated releases | `./gradlew :mojmap:26.3:runServer` |
 
-```bash
-./gradlew :mc:<version>:runServer
-```
-
-For Windows:
-
-```bash
-gradlew.bat :mc:<version>:runServer
-```
-
-You can then find the minecraft-data in the `mc/<version>/run/minecraft-data` directory.
+On Windows, replace `./gradlew` with `gradlew.bat`.
+Find the output under `<group>/versions/<target>/run/server/minecraft-data/`.
+The `1.13` target runs Minecraft 1.13.2 and writes the `1.13.2` dataset.
 
 ## Adding a new version
 
-Generally, our automated PR system will automatically create a new PR for a new version, 
-so you just have to clone the auto opened PR and continue work on it.
+Check for an automated pull request on the `bump` branch first.
+To register a new Mojmap release manually, run `npm run bump -- <version>`.
+This adds the target to `versions.json`. It shares the existing Mojmap source and build script.
 
-### Manual setup
+Run the new target and the previous release. Compare their JSON files.
+If a Minecraft API changed, edit the shared files under `mojmap/src/main/`.
+Use Stonecutter conditions for differences between releases. For example, the redstone block class changed its name in 26.3.
 
-To add a new version manually, run
+```java
+//? if >=26.3 {
+import net.minecraft.world.level.block.RedstoneWireBlock;
+//?} else {
+/*import net.minecraft.world.level.block.RedStoneWireBlock;
+*///?}
 ```
-npm run bump <version>
+
+Each group's `stonecutter.gradle` selects the version visible in the editor.
+Gradle can generate any target without switching the editor version.
+To edit another target, switch with Stonecutter and reset before committing.
+
+```bash
+./gradlew ':yarn:Set active project to 1.20'
+./gradlew ':yarn:Reset active project'
 ```
 
-For example, `npm run bump 1.21.6` will:
-* Create mc/1.21.6 as a copy of 1.21.5
-* Update mc/1.21.6/build.gradle for 1.21.6
-* Add the version to `versions.json`
+When you change the default, update both the active version and the group's `vcsVersion` in `settings.gradle`.
 
-### Updating
-
-Then, you need to fix all code issues that are caused by the new version as `mc/1.21.6` for example may need changes for the latest version of Minecraft.
-
-Refer to Minecraft source code diffs for reference, as the code uses standard Mojmaps.
-
-You can use an IDE like IntelliJ IDEA to manuall fix the issues or an LLM agent that has access to the source code diff.
-
-Once everything compiles, you can commit the changes, push them to your fork and create a pull request.
-
-Once your PR was accepted and merged, the new version will be available in the next release.
+For legacy and Yarn targets, also check the mapping build in the group's `build.gradle` and the target's mixin list under `versions/<target>/src/main/resources/`.
 
 ## Technical info
 

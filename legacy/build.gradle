@@ -1,0 +1,29 @@
+import xyz.wagyourtail.unimined.internal.minecraft.MinecraftProvider
+
+plugins {
+    id 'dg-mc-conventions'
+}
+
+def mcVersion = stonecutter.current.project
+
+unimined.minecraft {
+    // The 1.13 project has always generated the 1.13.2 dataset.
+    version(mcVersion == '1.13' ? '1.13.2' : mcVersion)
+
+    mappings {
+        legacyIntermediary()
+        legacyYarn(mcVersion == '1.7' ? 514 : 541)
+
+        devFallbackNamespace "intermediary"
+    }
+
+    customPatcher(new CustomLegacyFabricMinecraftTransformer(project, delegate as MinecraftProvider)) {
+        it.loader libs.versions.fabric.loader.get()
+    }
+
+    runs.config("server") {
+        javaVersion = JavaVersion.VERSION_21
+    }
+
+    defaultRemapJar = true
+}

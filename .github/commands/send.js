@@ -8,7 +8,7 @@ module.exports = async ([mergedArtifactURL], helpers) => {
     workflow: 'handle-mcpc-generator.yml',
     branch: 'master',
     inputs: {
-      versions: JSON.stringify(require('../../versions.json')),
+      versions: JSON.stringify(require('../../tools/versions').versions),
       mergedArtifactURL,
       prNumber: process.env.PR_NUMBER
     }

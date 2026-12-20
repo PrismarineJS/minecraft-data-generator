@@ -1,4 +1,14 @@
+import groovy.json.JsonSlurper
+
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        maven { url = 'https://maven.kikugie.dev/releases' }
+    }
+}
+
 plugins {
+    id 'dev.kikugie.stonecutter' version '0.9.8'
     id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
 }
 
@@ -10,6 +20,19 @@ dependencyResolutionManagement {
     }
 }
 
-include "common"
+include 'common'
 
-new File(rootProject.projectDir, "mc").list().toList().forEach { include ":mc:$it" }
+stonecutter.centralScript = 'build.gradle'
+stonecutter.kotlinController = false
+
+def targets = new JsonSlurper().parse(file('versions.json'))
+targets.each { family, releases ->
+    include family
+    stonecutter.create(":$family".toString()) { tree ->
+        tree.vcsVersion.set([legacy: '1.13', yarn: '1.21.3', mojmap: '26.3'][family])
+        releases.each { release ->
+            // Compare the snapshot between 1.18 and 1.19 without changing its project name.
+            tree.vers(release, release == '22w19a' ? '1.19-alpha.19' : release)
+        }
+    }
+}

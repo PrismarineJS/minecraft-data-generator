@@ -1,0 +1,41 @@
+import xyz.wagyourtail.unimined.internal.minecraft.MinecraftProvider
+
+plugins {
+    id 'dg-mc-conventions'
+}
+
+def mcVersion = stonecutter.current.project
+
+def unobfuscated = !mcVersion.startsWith('1.')
+if (unobfuscated) {
+    java.toolchain.languageVersion.set(JavaLanguageVersion.of(25))
+    lombok.version = '1.18.42'
+}
+
+unimined.minecraft {
+    version mcVersion
+
+    mappings {
+        if (unobfuscated) {
+            devFallbackNamespace 'official'
+        } else {
+            mojmap()
+            if (mcVersion == '1.21.11') {
+                devNamespace 'mojmap'
+                devFallbackNamespace 'intermediary'
+            } else {
+                devFallbackNamespace 'mojmap'
+            }
+        }
+    }
+
+    customPatcher(new CustomOfficialFabricMinecraftTransformer(project, delegate as MinecraftProvider)) {
+        it.loader libs.versions.fabric.loader.get()
+    }
+
+    runs.config("server") {
+        javaVersion = unobfuscated ? JavaVersion.VERSION_25 : JavaVersion.VERSION_21
+    }
+
+    defaultRemapJar = true
+}
