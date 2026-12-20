@@ -1,0 +1,46 @@
+import xyz.wagyourtail.unimined.internal.minecraft.MinecraftProvider
+
+plugins {
+    id 'dg-mc-conventions'
+}
+
+def mcVersion = stonecutter.current.project
+
+def yarnBuilds = [
+    '1.15': 2, '1.16': 4, '1.17': 9, '1.18': 1, '22w19a': 6, '1.19': 4,
+    '1.19.2': 9, '1.20': 1, '1.20.4': 3, '1.20.5': 1, '1.21': 1, '1.21.3': 1
+]
+
+unimined.minecraft {
+    version mcVersion
+
+    mappings {
+        intermediary()
+        if (mcVersion == '1.14') {
+            yarnv1(21)
+        } else {
+            yarn(yarnBuilds[mcVersion])
+        }
+
+        devFallbackNamespace "intermediary"
+    }
+
+    customPatcher(new CustomOfficialFabricMinecraftTransformer(project, delegate as MinecraftProvider)) {
+        it.loader libs.versions.fabric.loader.get()
+    }
+
+    runs.config("server") {
+        javaVersion = JavaVersion.VERSION_21
+    }
+
+    defaultRemapJar = true
+}
+
+// Preserve the original Fabric dependency constraint for the 1.19 release.
+if (mcVersion == '1.19') {
+    tasks.processResources {
+        filesMatching('fabric.mod.json') {
+            filter { line -> line.replace('"minecraft": "*"', '"minecraft": "1.19"') }
+        }
+    }
+}

@@ -7,7 +7,7 @@ const exec = (a, o) => {
 }
 
 const generateBody = (newVersion, issueNo, prNo) => `
-This automated PR sets up the relevant boilerplate for Minecraft version ${newVersion}.
+This automated PR registers a Stonecutter target for Minecraft version ${newVersion}.
 
 Links:
 - Issue: ${issueNo ? `https://github.com/PrismarineJS/minecraft-data/issues/${issueNo}` : 'N/A'}
@@ -27,12 +27,12 @@ module.exports = async ([newVersion], helpers) => {
     return
   }
   try {
-    bump(newVersion)
+    if (!bump(newVersion)) return
     try { exec('git branch -D bump') } catch (e) { console.log('No existing branch to delete; ok.') }
     exec('git checkout -b bump')
     exec('git config user.name "github-actions[bot]"')
     exec('git config user.email "41898282+github-actions[bot]@users.noreply.github.com"')
-    exec('git add mc versions.json')
+    exec('git add versions.json')
     exec('git commit -m "Add version ' + newVersion + '"')
     exec('git push origin bump --force')
     const pr = await gh.createPullRequest(
