@@ -62,6 +62,20 @@ This way we can access client information and classes while running a modded ser
 
 The `common` module shares common mod logic to allow us to deduplicate similar code across versions.
 
+## Generated data and supported versions
+
+The [version list](versions.json) contains the supported Minecraft Java Edition targets. Use a target exactly as listed, including snapshot names such as `22w19a`. The `1.13` target uses Minecraft `1.13.2`.
+
+Generated files vary by target. For example, `26.3` produces:
+
+| Files | Data |
+| --- | --- |
+| `blocks.json`, `blockCollisionShapes.json`, `materials.json` | Block properties, collision shapes, and mining speed modifiers by material group. |
+| `items.json`, `foods.json`, `recipes.json`, `enchantments.json` | Items and stack sizes, food values, shaped and shapeless crafting recipes, and enchantments. |
+| `attributes.json`, `biomes.json`, `effects.json`, `entities.json` | Attribute limits and defaults, biome properties, status effects, and entity types and dimensions. |
+| `instruments.json`, `language.json`, `sounds.json` | Note block instruments, U.S. English localization strings, and sound event names and IDs. |
+| `particles.json`, `tints.json` | Particle types and biome and block tint colors. |
+
 ## Contributing and support
 
 Read [the contribution guide](CONTRIBUTING.md) for development and review.
