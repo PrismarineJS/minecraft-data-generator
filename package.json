@@ -1,9 +1,10 @@
 {
   "name": "minecraft-data-generator",
   "version": "1.0.0",
-  "description": "This tool generates minecraft-data files based on a running a server on client classpath using a fabric mod. The supported versions can be read in the directory structure. Every version has its own directory.",
-  "main": "index.js",
+  "description": "Generate and validate Minecraft Java Edition data using a local Fabric server.",
   "scripts": {
+    "test": "node --test tools/*.test.js",
+    "validate": "node tools/validate.js",
     "fix": "standard --fix .github tools",
     "bump": "node tools/newVersion.js"
   },
