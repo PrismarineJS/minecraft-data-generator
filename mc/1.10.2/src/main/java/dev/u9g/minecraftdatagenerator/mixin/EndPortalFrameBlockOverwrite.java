@@ -15,12 +15,16 @@ import java.util.List;
 @Mixin(EndPortalFrameBlock.class)
 public class EndPortalFrameBlockOverwrite {
     /**
-     * @author a
-     * @reason a
+     * @author minecraft-data-generator contributors
+     * @reason Return only the boxes for the requested frame state at its placed position.
      */
     @Overwrite()
     public void appendCollisionBoxes(BlockState state, World world, BlockPos pos, Box entityBox, List<Box> boxes, @Nullable Entity entity) {
-        boxes.add(EndPortalFrameBlockAccessor.portalFrame());
-        boxes.add(EndPortalFrameBlockAccessor.eye());
+        Box frame = EndPortalFrameBlockAccessor.portalFrame().offset(pos);
+        if (frame.intersects(entityBox)) boxes.add(frame);
+        if (state.get(EndPortalFrameBlock.EYE)) {
+            Box eye = EndPortalFrameBlockAccessor.eye().offset(pos);
+            if (eye.intersects(entityBox)) boxes.add(eye);
+        }
     }
 }
