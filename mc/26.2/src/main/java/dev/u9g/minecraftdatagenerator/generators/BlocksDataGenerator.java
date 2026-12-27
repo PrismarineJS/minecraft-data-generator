@@ -11,7 +11,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.AirBlock;
@@ -23,13 +22,13 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -44,23 +43,20 @@ public class BlocksDataGenerator implements IDataGenerator {
                 .collect(Collectors.toList());
     }
 
-    private static void populateDropsIfPossible(BlockState blockState, Item firstToolItem, List<ItemStack> outDrops) {
+    private static JsonArray getDrops(BlockState blockState, Item firstToolItem) {
+        Registry<Item> itemRegistry = DGU.getWorld().registryAccess().lookupOrThrow(Registries.ITEM);
         MinecraftServer minecraftServer = DGU.getCurrentlyRunningServer();
-        if (minecraftServer != null) {
-            //If we have local world context, we can actually evaluate loot tables and determine actual data
-            ServerLevel serverWorld = minecraftServer.overworld();
-            LootParams.Builder lootContextParameterSet = new LootParams.Builder(serverWorld)
-                    .withParameter(LootContextParams.BLOCK_STATE, blockState)
-                    .withParameter(LootContextParams.ORIGIN, Vec3.ZERO)
-                    .withParameter(LootContextParams.TOOL, firstToolItem.getDefaultInstance());
-            outDrops.addAll(blockState.getDrops(lootContextParameterSet));
-        } else {
-            //If we're lacking world context to correctly determine drops, assume that default drop is ItemBlock stack in quantity of 1
-            Item itemBlock = blockState.getBlock().asItem();
-            if (itemBlock != Items.AIR) {
-                outDrops.add(itemBlock.getDefaultInstance());
-            }
-        }
+        ServerLevel serverWorld = minecraftServer.overworld();
+        LootParams.Builder lootContextParameterSet = new LootParams.Builder(serverWorld)
+                .withParameter(LootContextParams.BLOCK_STATE, blockState)
+                .withParameter(LootContextParams.ORIGIN, Vec3.ZERO)
+                .withParameter(LootContextParams.TOOL, firstToolItem.getDefaultInstance());
+        var key = blockState.getBlock().getLootTable();
+        if (key.isEmpty()) return new JsonArray();
+        var table = minecraftServer.reloadableRegistries().getLootTable(key.get());
+        var params = lootContextParameterSet.create(LootContextParamSets.BLOCK);
+        return BlockDrops.sample(seed -> table.getRandomItems(params, seed),
+                stack -> stack.isEmpty() ? 0 : itemRegistry.getId(stack.getItem()));
     }
 
     private static String getPropertyTypeName(Property<?> property) {
@@ -173,15 +169,8 @@ public class BlocksDataGenerator implements IDataGenerator {
             blockDesc.add("harvestTools", effectiveToolsObject);
         }
 
-        List<ItemStack> actualBlockDrops = new ArrayList<>();
-        populateDropsIfPossible(defaultState, effectiveTools.isEmpty() ? Items.AIR : effectiveTools.getFirst(), actualBlockDrops);
-
-        JsonArray dropsArray = new JsonArray();
-        Registry<Item> itemRegistry = DGU.getWorld().registryAccess().lookupOrThrow(Registries.ITEM);
-        for (ItemStack dropStack : actualBlockDrops) {
-            dropsArray.add(itemRegistry.getId(dropStack.getItem()));
-        }
-        blockDesc.add("drops", dropsArray);
+        Item tool = effectiveTools.isEmpty() ? Items.AIR : effectiveTools.getFirst();
+        blockDesc.add("drops", getDrops(defaultState, tool));
 
         VoxelShape blockCollisionShape = defaultState.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
         blockDesc.addProperty("boundingBox", blockCollisionShape.isEmpty() ? "empty" : "block");

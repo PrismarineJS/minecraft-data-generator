@@ -9,7 +9,6 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.FluidBlock;
 import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.loot.context.LootContext;
 import net.minecraft.loot.context.LootContextParameters;
@@ -42,24 +41,21 @@ public class BlocksDataGenerator implements IDataGenerator {
                 .collect(Collectors.toList());
     }
 
-    private static void populateDropsIfPossible(BlockState blockState, Item firstToolItem, List<ItemStack> outDrops) {
+    private static JsonArray getDrops(BlockState blockState, Item firstToolItem) {
         MinecraftServer minecraftServer = DGU.getCurrentlyRunningServer();
-        if (minecraftServer != null) {
-            //If we have local world context, we can actually evaluate loot tables and determine actual data
-            ServerWorld serverWorld = minecraftServer.getOverworld();
-            LootContext.Builder lootContext = new LootContext.Builder(serverWorld)
-                    .parameter(LootContextParameters.BLOCK_STATE, blockState)
-                    .parameter(LootContextParameters.ORIGIN, Vec3d.ZERO)
-                    .parameter(LootContextParameters.TOOL, firstToolItem.getDefaultStack())
-                    .random(0L);
-            outDrops.addAll(blockState.getDroppedStacks(lootContext));
-        } else {
-            //If we're lacking world context to correctly determine drops, assume that default drop is ItemBlock stack in quantity of 1
-            Item itemBlock = blockState.getBlock().asItem();
-            if (itemBlock != Items.AIR) {
-                outDrops.add(itemBlock.getDefaultStack());
-            }
+        if (minecraftServer == null) {
+            Item item = blockState.getBlock().asItem();
+            JsonArray fallback = new JsonArray();
+            if (item != Items.AIR) fallback.add(Item.getRawId(item));
+            return fallback;
         }
+        ServerWorld serverWorld = minecraftServer.getOverworld();
+        return BlockDrops.sample(seed -> blockState.getDroppedStacks(new LootContext.Builder(serverWorld)
+                        .parameter(LootContextParameters.BLOCK_STATE, blockState)
+                        .parameter(LootContextParameters.ORIGIN, Vec3d.ZERO)
+                        .parameter(LootContextParameters.TOOL, firstToolItem.getDefaultStack())
+                        .random(seed)),
+                stack -> stack.isEmpty() ? 0 : Item.getRawId(stack.getItem()));
     }
 
     private static String getPropertyTypeName(Property<?> property) {
@@ -139,15 +135,9 @@ public class BlocksDataGenerator implements IDataGenerator {
             stateProperties.add(generateStateProperty(property));
         }
         blockDesc.add("states", stateProperties);
-        // Let's not generate block drops...
-        // List<ItemStack> actualBlockDrops = new ArrayList<>();
-        // populateDropsIfPossible(defaultState, effectiveTools.isEmpty() ? Items.AIR : effectiveTools.getFirst(), actualBlockDrops);
 
-        // for (ItemStack dropStack : actualBlockDrops) {
-        //     dropsArray.add(Item.getRawId(dropStack.getItem()));
-        // }
-        JsonArray dropsArray = new JsonArray();
-        blockDesc.add("drops", dropsArray);
+        Item tool = effectiveTools.isEmpty() ? Items.AIR : effectiveTools.getFirst();
+        blockDesc.add("drops", getDrops(defaultState, tool));
         blockDesc.addProperty("diggable", block.getHardness() != -1.0f && !(block instanceof AirBlock) && !(block instanceof FluidBlock));
         blockDesc.addProperty("transparent", !defaultState.isOpaque());
         blockDesc.addProperty("filterLight", defaultState.getOpacity(EmptyBlockView.INSTANCE, BlockPos.ORIGIN));
