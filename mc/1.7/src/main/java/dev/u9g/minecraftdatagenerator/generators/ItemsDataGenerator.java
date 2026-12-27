@@ -35,13 +35,17 @@ public class ItemsDataGenerator implements IDataGenerator {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
+    private static String itemName(Item item) {
+        String name = Registries.ITEMS.getId(item);
+        return name == null ? ((ItemAccessor) item).translationKey() : name.replace("minecraft:", "");
+    }
+
     public static JsonObject generateItem(Item item) {
         JsonObject itemDesc = new JsonObject();
 
         itemDesc.addProperty("id", Registries.ITEMS.getRawId(item));
 
-        String name = Registries.ITEMS.getId(item);
-        itemDesc.addProperty("name", name == null ? ((ItemAccessor) item).translationKey() : name.replace("minecraft:", ""));
+        itemDesc.addProperty("name", itemName(item));
 
         itemDesc.addProperty("displayName", item.getDisplayName(DGU.stackFor(item)));
         itemDesc.addProperty("stackSize", item.getMaxCount());
@@ -57,8 +61,7 @@ public class ItemsDataGenerator implements IDataGenerator {
 
             JsonArray fixedWithArray = new JsonArray();
             for (Item repairWithItem : repairWithItems) {
-                String repairWithName = Registries.ITEMS.getId(repairWithItem);
-                fixedWithArray.add(new JsonPrimitive(Objects.requireNonNull(repairWithName)));
+                fixedWithArray.add(new JsonPrimitive(itemName(repairWithItem)));
             }
             if (!fixedWithArray.isEmpty()) {
                 itemDesc.add("repairWith", fixedWithArray);
@@ -71,8 +74,8 @@ public class ItemsDataGenerator implements IDataGenerator {
         if (item instanceof VariantBlockItem it) {
             JsonArray variations = new JsonArray();
             int i = 0;
-            JsonObject obj = new JsonObject();
             for (String variant : ((VariantBlockItemAccessor) it).variants()) {
+                JsonObject obj = new JsonObject();
                 ItemStack stack = new ItemStack(item, 1, i);
                 obj.add("id", new JsonPrimitive(i));
                 obj.add("name", new JsonPrimitive(variant));
