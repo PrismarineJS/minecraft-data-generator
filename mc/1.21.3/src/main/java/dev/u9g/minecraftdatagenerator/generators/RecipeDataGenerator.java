@@ -40,6 +40,8 @@ public class RecipeDataGenerator implements IDataGenerator {
             if (recipe instanceof ShapedRecipe sr) {
                 generateShapedRecipe(registryManager, finalObj, sr, 0);
             } else if (recipe instanceof ShapelessRecipe sl) {
+                var output = sl.craft(CraftingRecipeInput.EMPTY, registryManager);
+                if (output.isEmpty()) continue;
                 var ingredients = new JsonArray();
                 for (Ingredient ingredient : sl.getIngredientPlacement().getIngredients()) {
                     if (ingredient.getMatchingItems().isEmpty()) continue;
@@ -48,10 +50,10 @@ public class RecipeDataGenerator implements IDataGenerator {
                 var rootRecipeObject = new JsonObject();
                 rootRecipeObject.add("ingredients", ingredients);
                 var resultObject = new JsonObject();
-                resultObject.addProperty("id", getRawIdFor(sl.craft(CraftingRecipeInput.EMPTY, registryManager).getItem()));
-                resultObject.addProperty("count", sl.craft(CraftingRecipeInput.EMPTY, registryManager).getCount());
+                resultObject.addProperty("id", getRawIdFor(output.getItem()));
+                resultObject.addProperty("count", output.getCount());
                 rootRecipeObject.add("result", resultObject);
-                recipes.put(getRawIdFor(sl.craft(CraftingRecipeInput.EMPTY, registryManager).getItem()), rootRecipeObject);
+                recipes.put(getRawIdFor(output.getItem()), rootRecipeObject);
             }
         }
         recipes.forEach((a, b) -> {
@@ -64,6 +66,9 @@ public class RecipeDataGenerator implements IDataGenerator {
     }
 
     private void generateShapedRecipe(DynamicRegistryManager registryManager, JsonObject finalObj, ShapedRecipe sr, int n) {
+        // A map extension has no fixed result without the input map.
+        var output = sr.craft(CraftingRecipeInput.EMPTY, registryManager);
+        if (output.isEmpty()) return;
         boolean hasIncremented = false;
         var ingredients = sr.getIngredients();
         List<Integer> ingr = new ArrayList<>();
@@ -107,11 +112,11 @@ public class RecipeDataGenerator implements IDataGenerator {
         finalRecipe.add("inShape", inShape);
 
         var resultObject = new JsonObject();
-        resultObject.addProperty("id", getRawIdFor(sr.craft(CraftingRecipeInput.EMPTY, registryManager).getItem()));
-        resultObject.addProperty("count", sr.craft(CraftingRecipeInput.EMPTY, registryManager).getCount());
+        resultObject.addProperty("id", getRawIdFor(output.getItem()));
+        resultObject.addProperty("count", output.getCount());
         finalRecipe.add("result", resultObject);
 
-        String id = ((Integer) getRawIdFor(sr.craft(CraftingRecipeInput.EMPTY, registryManager).getItem())).toString();
+        String id = Integer.toString(getRawIdFor(output.getItem()));
 
         if (!finalObj.has(id)) {
             finalObj.add(id, new JsonArray());
