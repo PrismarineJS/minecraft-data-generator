@@ -10,7 +10,6 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.FluidBlock;
 import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.item.MiningToolItem;
 import net.minecraft.loot.context.LootContext;
@@ -39,16 +38,21 @@ public class BlocksDataGenerator implements IDataGenerator {
                 .collect(Collectors.toList());
     }
 
-    private static List<ItemStack> populateDropsIfPossible(BlockState blockState, Item firstToolItem) {
+    private static JsonArray getDrops(BlockState blockState, Item firstToolItem) {
         MinecraftServer minecraftServer = DGU.getCurrentlyRunningServer();
-        //If we have local world context, we can actually evaluate loot tables and determine actual data
+        if (minecraftServer == null) {
+            Item item = blockState.getBlock().asItem();
+            JsonArray fallback = new JsonArray();
+            if (item != Items.AIR) fallback.add(Item.getRawId(item));
+            return fallback;
+        }
         ServerWorld serverWorld = minecraftServer.getOverworld();
-        LootContext.Builder lootContext = new LootContext.Builder(serverWorld)
-                .parameter(LootContextParameters.BLOCK_STATE, blockState)
-                .parameter(LootContextParameters.POSITION, new BlockPos(0, 0, 0))
-                .parameter(LootContextParameters.TOOL, firstToolItem.getStackForRender())
-                .random(0L);
-        return blockState.getDroppedStacks(lootContext);
+        return BlockDrops.sample(seed -> blockState.getDroppedStacks(new LootContext.Builder(serverWorld)
+                        .parameter(LootContextParameters.BLOCK_STATE, blockState)
+                        .parameter(LootContextParameters.POSITION, new BlockPos(0, 0, 0))
+                        .parameter(LootContextParameters.TOOL, firstToolItem.getStackForRender())
+                        .random(seed)),
+                stack -> stack.isEmpty() ? 0 : Item.getRawId(stack.getItem()));
     }
 
     private static String getPropertyTypeName(Property<?> property) {
@@ -127,11 +131,8 @@ public class BlocksDataGenerator implements IDataGenerator {
         }
         blockDesc.add("states", stateProperties);
 
-        List<ItemStack> drops = populateDropsIfPossible(defaultState, effectiveTools.stream().findFirst().orElse(Items.AIR));
-
-        JsonArray dropsArray = new JsonArray();
-        drops.forEach(dropped -> dropsArray.add(Item.getRawId(dropped.getItem())));
-        blockDesc.add("drops", dropsArray);
+        Item tool = effectiveTools.isEmpty() ? Items.AIR : effectiveTools.getFirst();
+        blockDesc.add("drops", getDrops(defaultState, tool));
 
         VoxelShape blockCollisionShape = defaultState.getCollisionShape(EmptyBlockView.INSTANCE, BlockPos.ORIGIN);
         blockDesc.addProperty("boundingBox", blockCollisionShape.isEmpty() ? "empty" : "block");

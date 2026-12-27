@@ -1,7 +1,6 @@
 package dev.u9g.minecraftdatagenerator.generators;
 
 import com.google.common.collect.ArrayListMultimap;
-import com.google.common.collect.Lists;
 import com.google.common.collect.Multimap;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -14,8 +13,7 @@ import net.minecraft.recipe.ShapedRecipe;
 import net.minecraft.recipe.ShapelessRecipe;
 import net.minecraft.util.registry.Registry;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Comparator;
 import java.util.Objects;
 
 public class RecipeDataGenerator implements IDataGenerator {
@@ -33,40 +31,16 @@ public class RecipeDataGenerator implements IDataGenerator {
     public JsonElement generateDataJson() {
         JsonObject finalObj = new JsonObject();
         Multimap<Integer, JsonObject> recipes = ArrayListMultimap.create();
-        for (Recipe<?> recipe : Objects.requireNonNull(DGU.getWorld()).getRecipeManager().values()) {
+        var orderedRecipes = Objects.requireNonNull(DGU.getWorld()).getRecipeManager().values().stream()
+                .sorted(Comparator.comparing(Recipe::getId))
+                .toList();
+        for (Recipe<?> recipe : orderedRecipes) {
             if (recipe instanceof ShapedRecipe sr) {
                 var ingredients = sr.getIngredients();
-                List<Integer> ingr = new ArrayList<>();
-                for (int i = 0; i < 9; i++) {
-                    if (i >= ingredients.size()) {
-                        ingr.add(-1);
-                        continue;
-                    }
-                    var stacks = ingredients.get(i);
-                    var matching = stacks.getMatchingStacks();
-                    if (matching.length == 0) {
-                        ingr.add(-1);
-                    } else {
-                        ingr.add(getRawIdFor(matching[0].getItem()));
-                    }
-                }
-                Lists.reverse(ingr);
-
-                JsonArray inShape = new JsonArray();
-
-                var iter = ingr.iterator();
-                for (int y = 0; y < 3; y++) {
-                    var jsonRow = new JsonArray();
-                    int one = iter.next();
-                    int two = iter.next();
-                    int three = iter.next();
-                    if (y > 0 && one == -1 && two == -1 && three == -1) continue;
-                    jsonRow.add(one);
-                    jsonRow.add(two);
-                    jsonRow.add(three);
-                    inShape.add(jsonRow);
-                }
-
+                JsonArray inShape = RecipeShapes.rows(sr.getWidth(), sr.getHeight(), index -> {
+                    var choices = ingredients.get(index).getMatchingStacks();
+                    return choices.length == 0 ? null : getRawIdFor(choices[0].getItem());
+                });
                 JsonObject finalRecipe = new JsonObject();
                 finalRecipe.add("inShape", inShape);
 
@@ -81,31 +55,6 @@ public class RecipeDataGenerator implements IDataGenerator {
                     finalObj.add(id, new JsonArray());
                 }
                 finalObj.get(id).getAsJsonArray().add(finalRecipe);
-//                var input = new JsonArray();
-//                var ingredients = sr.getIngredients().stream().toList();
-//                for (int y = 0; y < sr.getHeight(); y++) {
-//                    var arr = new JsonArray();
-//                    for (int x = 0; x < sr.getWidth(); x++) {
-//                        if ((y*3)+x >= ingredients.size()) {
-//                            arr.add(JsonNull.INSTANCE);
-//                            continue;
-//                        }
-//                        var ingredient = ingredients.get((y*3)+x).getMatchingStacks(); // FIXME: fix when there are more than one matching stack
-//                        if (ingredient.length == 0) {
-//                            arr.add(JsonNull.INSTANCE);
-//                        } else {
-//                            arr.add(getRawIdFor(ingredient[0].getItem()));
-//                        }
-//                    }
-//                    input.add(arr);
-//                }
-//                var rootRecipeObject = new JsonObject();
-//                rootRecipeObject.add("inShape", input);
-//                var resultObject = new JsonObject();
-//                resultObject.addProperty("id", getRawIdFor(sr.getOutput().getItem()));
-//                resultObject.addProperty("count", sr.getOutput().getCount());
-//                rootRecipeObject.add("result", resultObject);
-//                recipes.put(getRawIdFor(sr.getOutput().getItem()), rootRecipeObject);
             } else if (recipe instanceof ShapelessRecipe sl) {
                 var ingredients = new JsonArray();
                 for (Ingredient ingredient : sl.getIngredients()) {

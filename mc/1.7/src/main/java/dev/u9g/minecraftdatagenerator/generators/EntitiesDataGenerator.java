@@ -9,6 +9,7 @@ import net.minecraft.entity.*;
 import net.minecraft.entity.mob.AmbientEntity;
 import net.minecraft.entity.mob.HostileEntity;
 import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.mob.SlimeEntity;
 import net.minecraft.entity.mob.WaterCreatureEntity;
 import net.minecraft.entity.passive.AnimalEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -34,8 +35,10 @@ public class EntitiesDataGenerator implements IDataGenerator {
         if (displayName != null && !displayName.startsWith("entity.")) {
             entityDesc.addProperty("displayName", displayName);
         }
-        entityDesc.addProperty("width", entity == null ? 0 : entity.width);
-        entityDesc.addProperty("height", entity == null ? 0 : entity.height);
+        // Slimes and magma cubes spawn at a random size. Export the dimensions of a size-one mob.
+        int scale = entity instanceof SlimeEntity slime ? slime.getSize() : 1;
+        entityDesc.addProperty("width", entity == null ? 0 : entity.width / scale);
+        entityDesc.addProperty("height", entity == null ? 0 : entity.height / scale);
 
         String entityTypeString = getEntityTypeForClass(entityClass);
         entityDesc.addProperty("type", entityTypeString);

@@ -1,36 +1,28 @@
 package dev.u9g.minecraftdatagenerator.generators;
 
 import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
+import dev.u9g.minecraftdatagenerator.util.DGU;
 import dev.u9g.minecraftdatagenerator.util.Registries;
 import net.minecraft.block.Block;
-import net.minecraft.client.Texture;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.DoorBlock;
+import net.minecraft.block.PistonHeadBlock;
 import net.minecraft.util.math.Box;
+import net.minecraft.world.World;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 public class BlockCollisionShapesDataGenerator implements IDataGenerator {
-    private static final Box ENTITY_BOX = Box.of(0.0D, 0.0D, 0.0D, 1.0D, 2.0D, 1.0D);
+    // High in the air, away from the ground and other blocks
+    private static final int X = 0;
+    private static final int Y = 200;
+    private static final int Z = 0;
 
     private static String nameOf(Block block) {
         return Objects.requireNonNull(Registries.BLOCKS.getId(block));
-    }
-
-    private static JsonArray jsonOf(Box box) {
-        JsonArray arr = new JsonArray();
-        if (box == null) return arr;
-        arr.add(new JsonPrimitive(box.minX));
-        arr.add(new JsonPrimitive(box.minY));
-        arr.add(new JsonPrimitive(box.minZ));
-        arr.add(new JsonPrimitive(box.maxX));
-        arr.add(new JsonPrimitive(box.maxY));
-        arr.add(new JsonPrimitive(box.maxZ));
-        return arr;
     }
 
     @Override
@@ -40,93 +32,57 @@ public class BlockCollisionShapesDataGenerator implements IDataGenerator {
 
     @Override
     public JsonObject generateDataJson() {
-        ShapeCache shapeCache = new ShapeCache();
-        JsonObject blocksObject = new JsonObject();
-
+        LegacyCollisionShapes shapes = new LegacyCollisionShapes();
         for (Block block : Registries.BLOCKS) {
-            Object val = shapeCache.addShapesFrom(block);
-            if (val instanceof JsonArray) {
-                blocksObject.add(nameOf(block), (JsonElement) val);
-            } else {
-                blocksObject.addProperty(nameOf(block), (Integer) val);
-            }
+            shapes.add(nameOf(block), metadata -> shapeOf(block, metadata));
         }
-        JsonObject resultObject = new JsonObject();
-        resultObject.add("blocks", blocksObject);
-        resultObject.add("shapes", shapeCache.toJSON());
-        return resultObject;
+        return shapes.toJson();
     }
 
-    public static class ShapeCache {
-        private final ArrayList<Shapes> shapesCache = new ArrayList<>();
+    private static JsonArray shapeOf(Block block, int metadata) {
+        // The low three bits select a facing. Placing 6 or 7 breaks removal of the head on the next iteration.
+        if (block instanceof PistonHeadBlock && (metadata & 7) >= 6) {
+            return new JsonArray();
+        }
 
-        public Object addShapesFrom(Block block) {
-            List<Integer> indexesOfBoxesInTheShapesCache = new ArrayList<>();
-            for (Field field : block.getClass().getDeclaredFields()) {
-                if (!field.getType().getName().equals("[Lnet.minecraft.client.ItemIcon;")) { // ItemIcon[]
-                    continue;
-                }
-                try {
-                    field.setAccessible(true);
-                    Texture[] icons = (Texture[]) field.get(block);
-                    return icons.length;
-                } catch (Exception err) {
-                    err.printStackTrace();
+        List<Box> boxes = new ArrayList<>();
+        World world = DGU.getWorld();
+        // Isolate this block and give it a solid support.
+        for (int x = -1; x <= 1; x++) {
+            for (int y = -1; y <= 2; y++) {
+                for (int z = -1; z <= 1; z++) {
+                    world.setBlock(X + x, Y + y, Z + z, Blocks.AIR, 0, 2);
                 }
             }
-            // old way
-//            new Throwable("find block damages based on ItemIcon[]").printStackTrace();
-//            for (BlockState state : block.getStateManager().getBlockStates().reverse()) {
-//                List<Box> boxes = new ArrayList<>();
-//                try {
-//                    block.appendCollisionBoxes(DGU.getWorld(), BlockPos.ORIGIN, state, ENTITY_BOX, boxes, null);
-//                } catch (Exception e) {
-//                    e.printStackTrace();
-//                }
-//                Shapes thisBlockStateShapes = new Shapes(boxes);
-//                int indexOfThisBlockStatesShapes = shapesCache.indexOf(thisBlockStateShapes);
-//                if (indexOfThisBlockStatesShapes != -1) {
-//                    indexesOfBoxesInTheShapesCache.add(indexOfThisBlockStatesShapes);
-//                } else {
-//                    shapesCache.add(thisBlockStateShapes);
-//                    indexesOfBoxesInTheShapesCache.add(shapesCache.size() - 1);
-//                }
-//            }
-//            if (indexesOfBoxesInTheShapesCache.stream().distinct().count() < 2) {
-//                return indexesOfBoxesInTheShapesCache.getFirst();
-//            } else {
-//                JsonArray shapeIndexes = new JsonArray();
-//                indexesOfBoxesInTheShapesCache.forEach(shapeIndex -> shapeIndexes.add(new JsonPrimitive(shapeIndex)));
-//                return shapeIndexes;
-//            }
-            return 1;
         }
-
-        public JsonObject toJSON() {
-            JsonObject shapes = new JsonObject();
-            int i = 0;
-            for (Shapes s : shapesCache) {
-                shapes.add(String.valueOf(i++), s.toJSON());
+        world.setBlock(X, Y - 1, Z, Blocks.STONE, 0, 2);
+        if (block instanceof DoorBlock) {
+            // A door's shape is read from both halves; give it the other half with metadata 0 or 8
+            if ((metadata & 8) != 0) {
+                world.setBlock(X, Y - 1, Z, block, 0, 2);
+            } else {
+                world.setBlock(X, Y + 1, Z, block, 8, 2);
             }
-            return shapes;
         }
-
-        private record Shapes(List<Box> boxes) {
-
-            public JsonArray toJSON() {
-                JsonArray arr = new JsonArray();
-                boxes.forEach(box -> arr.add(jsonOf(box)));
-                return arr;
-            }
-
-            @Override
-            public boolean equals(Object o) {
-                if (this == o) return true;
-                if (o == null || getClass() != o.getClass()) return false;
-                Shapes shapes = (Shapes) o;
-                return Objects.equals(boxes, shapes.boxes);
-            }
-
+        // Restore the requested facing after placement turns a dispenser or furnace.
+        world.setBlock(X, Y, Z, block, metadata, 2);
+        world.method_4718(X, Y, Z, metadata, 2);
+        if (world.getBlock(X, Y, Z) != block || world.getBlockData(X, Y, Z) != metadata) {
+            System.err.println("Collision shapes: " + nameOf(block) + " metadata " + metadata + " placed as "
+                    + Registries.BLOCKS.getId(world.getBlock(X, Y, Z)) + " metadata " + world.getBlockData(X, Y, Z));
         }
+        // Update the shared block bounds for the current variant.
+        block.onRender(world, X, Y, Z);
+        Box mask = Box.of(X - 1, Y - 1, Z - 1, X + 2, Y + 3, Z + 2);
+        block.method_413(world, X, Y, Z, mask, boxes, null);
+        // Copy coordinates before the shared pool reuses these boxes.
+        JsonArray shape = new JsonArray();
+        for (Box box : boxes) {
+            // Invalid metadata, such as a cake with 12 bites, can invert the box.
+            if (box.minX > box.maxX || box.minY > box.maxY || box.minZ > box.maxZ) continue;
+            shape.add(LegacyCollisionShapes.box(box.minX - X, box.minY - Y, box.minZ - Z,
+                    box.maxX - X, box.maxY - Y, box.maxZ - Z));
+        }
+        return shape;
     }
 }

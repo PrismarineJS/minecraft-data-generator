@@ -10,7 +10,6 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.FluidBlock;
 import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.item.MiningToolItem;
 import net.minecraft.server.world.ServerWorld;
@@ -39,14 +38,13 @@ public class BlocksDataGenerator implements IDataGenerator {
                 .collect(Collectors.toList());
     }
 
-    private static List<ItemStack> populateDropsIfPossible(BlockState blockState, Item firstToolItem) {
-        //If we have local world context, we can actually evaluate loot tables and determine actual data
+    private static JsonArray getDrops(BlockState blockState, Item firstToolItem) {
         ServerWorld serverWorld = (ServerWorld) DGU.getWorld();
-        var lootContext = new LootContext.Builder(serverWorld)
-                .put(LootContextParameters.POSITION, BlockPos.ORIGIN)
-                .put(LootContextParameters.TOOL, DGU.stackFor(firstToolItem));
-        blockState.getDroppedStacks(lootContext);
-        return blockState.getDroppedStacks(lootContext);
+        return BlockDrops.sample(seed -> blockState.getDroppedStacks(new LootContext.Builder(serverWorld)
+                        .put(LootContextParameters.POSITION, BlockPos.ORIGIN)
+                        .put(LootContextParameters.TOOL, DGU.stackFor(firstToolItem))
+                        .setRandom(seed)),
+                stack -> stack.isEmpty() ? 0 : Item.getRawIdByItem(stack.getItem()));
     }
 
     private static String getPropertyTypeName(Property<?> property) {
@@ -125,11 +123,8 @@ public class BlocksDataGenerator implements IDataGenerator {
         }
         blockDesc.add("states", stateProperties);
 
-        List<ItemStack> drops = populateDropsIfPossible(defaultState, effectiveTools.stream().findFirst().orElse(Items.AIR));
-
-        JsonArray dropsArray = new JsonArray();
-        drops.forEach(dropped -> dropsArray.add(Item.getRawIdByItem(dropped.getItem())));
-        blockDesc.add("drops", dropsArray);
+        Item tool = effectiveTools.isEmpty() ? Items.AIR : effectiveTools.getFirst();
+        blockDesc.add("drops", getDrops(defaultState, tool));
 
         VoxelShape blockCollisionShape = defaultState.getCollisionShape(EmptyBlockView.INSTANCE, BlockPos.ORIGIN);
         blockDesc.addProperty("boundingBox", blockCollisionShape.isEmpty() ? "empty" : "block");

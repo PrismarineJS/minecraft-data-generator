@@ -10,7 +10,6 @@ import net.minecraft.block.AirBlock;
 import net.minecraft.block.Block;
 import net.minecraft.block.TransparentBlock;
 import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
 import net.minecraft.item.ToolItem;
 
 import java.util.ArrayList;
@@ -28,10 +27,6 @@ public class BlocksDataGenerator implements IDataGenerator {
         return items;
     }
 
-    private static List<ItemStack> populateDropsIfPossible(Item firstToolItem) {
-        return new ArrayList<>();
-    }
-
     public static JsonObject generateBlock(Block block) {
         JsonObject blockDesc = new JsonObject();
 
@@ -40,8 +35,14 @@ public class BlocksDataGenerator implements IDataGenerator {
 
         blockDesc.addProperty("id", Registries.BLOCKS.getRawId(block));
         blockDesc.addProperty("name", Objects.requireNonNull(registryKey));
-        if (!block.getTranslatedName().startsWith("tile.")) {
-            blockDesc.addProperty("displayName", block.getTranslatedName());
+        String displayName = block.getTranslatedName();
+        if (displayName.startsWith("tile.")) {
+            // Some blocks get a translated name only when the item selects a variant.
+            Item item = getItemFromBlock(block);
+            if (item != null) displayName = item.getDisplayName(DGU.stackFor(item));
+        }
+        if (!displayName.startsWith("tile.") && !displayName.startsWith("item.")) {
+            blockDesc.addProperty("displayName", displayName);
         }
 
         float hardness = block.method_471(null, 0, 0, 0);

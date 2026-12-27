@@ -1,30 +1,30 @@
-const fs = require('fs')
-const { join } = require('path')
-
+const fs = require('node:fs')
+const { join } = require('node:path')
 const manifest = require('../versions.json')
 
-const oldVersion = manifest.at(-1)
-const oldDir = join(__dirname, '../mc', oldVersion)
-
 function bump (newVersion) {
+  if (!/^[0-9][a-zA-Z0-9._-]*$/.test(newVersion)) {
+    throw new Error('Expected a Minecraft version such as 26.4 or 22w19a')
+  }
+  const oldVersion = manifest.at(-1)
+  const oldDir = join(__dirname, '../mc', oldVersion)
   const newDir = join(__dirname, '../mc', newVersion)
-
   if (fs.existsSync(newDir)) {
     console.warn(`New version directory already exists: ${newDir}`)
-    process.exit(0)
+    return false
   }
 
-  fs.cpSync(oldDir, newDir, { recursive: true })
+  const gradle = fs.readFileSync(join(oldDir, 'build.gradle'), 'utf8')
+  const declaration = `version "${oldVersion}"`
+  if (!gradle.includes(declaration)) throw new Error(`Missing ${declaration} in ${oldDir}/build.gradle`)
 
-  // update the build.gradle file in the new mc version directory to replace the old version with the new version
-  const buildGradlePath = join(__dirname, '../mc', newVersion, 'build.gradle')
-  let buildGradleContent = fs.readFileSync(buildGradlePath, 'utf8')
-  buildGradleContent = buildGradleContent.replace(new RegExp(oldVersion, 'g'), newVersion)
-  fs.writeFileSync(buildGradlePath, buildGradleContent)
-
-  // Now update the versions.json file
+  // A local run can leave a whole world, generated data and Gradle caches in the previous module.
+  fs.mkdirSync(newDir)
+  fs.cpSync(join(oldDir, 'src'), join(newDir, 'src'), { recursive: true })
+  fs.writeFileSync(join(newDir, 'build.gradle'), gradle.replace(declaration, `version "${newVersion}"`))
   manifest.push(newVersion)
   fs.writeFileSync(join(__dirname, '../versions.json'), JSON.stringify(manifest, null, 2))
+  return true
 }
 
 module.exports = bump

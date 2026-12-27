@@ -27,7 +27,7 @@ module.exports = async ([newVersion], helpers) => {
     return
   }
   try {
-    bump(newVersion)
+    if (!bump(newVersion)) return
     try { exec('git branch -D bump') } catch (e) { console.log('No existing branch to delete; ok.') }
     exec('git checkout -b bump')
     exec('git config user.name "github-actions[bot]"')

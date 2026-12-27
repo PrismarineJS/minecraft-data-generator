@@ -27,12 +27,18 @@ On Windows, use `gradlew.bat` in place of `./gradlew` for Gradle commands.
 
 ## Verify your change
 
+Run the tooling tests and generate each target you changed. For example, to check 26.3, run the following commands.
+
 ```bash
 npm install
-./gradlew :mc:<version>:runServer
+npm test
+./gradlew :mc:26.3:runServer
+npm run validate -- 26.3
 ```
 
-Replace `<version>` with a directory listed in `versions.json`. The generator runs a server on the client classpath. Review its output under `mc/<version>/run/minecraft-data`. Compare output with the previous version and authoritative game behavior. Do not commit generated run directories. Verify that every `mc/` directory appears in `versions.json`. Use `npm run bump -- <version>` for a new version, then review and fix the copied implementation. For tooling changes, use the StandardJS conventions already configured in `package.json`.
+To check repeatability, copy `mc/26.3/run/server/minecraft-data/26.3/` to a separate directory. Run the Gradle command again. Pass the directory that holds the first set of JSON files as a second argument to `npm run validate -- 26.3`. The comparison checks the file list and the exact bytes, including entry order.
+
+Review changes to the data against the previous target and the actual game behavior. Keep the generated run directories out of Git. For a new target, follow [Add a version](README.md#add-a-version). For tooling changes, run `npx standard tools`.
 
 Run the relevant checks before review. State the command and result in the pull request.
 If a check cannot run, explain the missing dependency or service. Do not claim it passed.

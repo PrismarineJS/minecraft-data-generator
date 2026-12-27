@@ -24,18 +24,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Define Versions
+      - name: Check the target list and validation tools
+        run: npm test
+
+      - name: Define versions
         id: versions
-        run: |
-          versions="["
-          for item in $(ls mc); do
-            versions+="\"$item\", "
-          done
-          
-          versions="${versions%,*}]"
-          echo "versions=$versions" >> "$GITHUB_OUTPUT"
-      - name: Ensure that versions.json includes all versions
-        run: node -e 'const fs = require("fs"); const versions = JSON.parse(fs.readFileSync("versions.json", "utf8")); const expectedVersions = fs.readdirSync("mc"); if (expectedVersions.length !== versions.length || !expectedVersions.every(v => versions.includes(v))) { throw new Error("versions.json does not match the expected versions in mc/ folder"); }'
+        run: echo "versions=$(jq -c . versions.json)" >> "$GITHUB_OUTPUT"
 
   build:
     needs: define-versions
@@ -67,8 +61,18 @@ jobs:
         with:
           add-job-summary-as-pr-comment: on-failure
 
-      - name: Generate ${{ matrix.version }}
-        run: ./gradlew :mc:${{ matrix.version }}:runServer --stacktrace
+      - name: Generate and verify ${{ matrix.version }} twice
+        env:
+          TARGET: ${{ matrix.version }}
+        run: |
+          server="mc/$TARGET/run/server"
+          mkdir -p "$server"
+          printf 'server-ip=127.0.0.1\nserver-port=0\n' > "$server/server.properties"
+          ./gradlew ":mc:$TARGET:runServer" --stacktrace
+          node tools/validate.js "$TARGET"
+          mv "$server/minecraft-data"/* "$RUNNER_TEMP/first"
+          ./gradlew ":mc:$TARGET:runServer" --stacktrace
+          node tools/validate.js "$TARGET" "$RUNNER_TEMP/first"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -103,8 +107,6 @@ jobs:
           name: merged-data
           path: artifacts/*
           if-no-files-found: error
-
-      - run: cat "$GITHUB_EVENT_PATH"
 
       - name: Sending artifacts to minecraft-data
         # Check if PR starts with marker

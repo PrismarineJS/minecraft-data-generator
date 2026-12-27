@@ -1,68 +1,47 @@
 # minecraft-data-generator
 
-This tool generates minecraft-data files based on a running a server on client classpath using a fabric mod.
-The supported versions are enumerated in versions.json. 
+Generate Minecraft Java Edition data from a local server. A Fabric mod reads the game registries, writes JSON files and stops the server. Unimined uses the client classpath so the mod can also read client data such as translations and colors.
 
-Every version has its own directory.
+## Generate and check one version
 
-## Usage
+Use JDK 21 for Gradle and Node.js for the checks. Some targets also require a newer Java toolchain. For example, 26.3 uses JDK 25.
 
-You can put any version that has a directory into the command below.
-Just replace `<version>` with the version you want to generate.
-
-For Linux/Mac OS:
+Run these commands from the repository root. Replace `26.3` with a target from [versions.json](versions.json), including snapshots such as `22w19a`. On Windows, use `gradlew.bat` in place of `./gradlew`.
 
 ```bash
-./gradlew :mc:<version>:runServer
+./gradlew :mc:26.3:runServer
+npm run validate -- 26.3
 ```
 
-For Windows:
+Open [mc/26.3](mc/26.3) and look under `run/server/minecraft-data/26.3/`. The path normally repeats the target name. Target `1.13` runs 1.13.2, so its output is in `mc/1.13/run/server/minecraft-data/1.13.2/`.
 
-```bash
-gradlew.bat :mc:<version>:runServer
-```
+Validation checks references between files and known examples such as diamond pickaxe durability and the 2×2 crafting table recipe. CI generates the data twice and compares the files before it uploads them. See [Contributing](CONTRIBUTING.md) to repeat the comparison locally.
 
-You can then find the minecraft-data in the `mc/<version>/run/minecraft-data` directory.
+## Generated files
 
-## Adding a new version
+The 26.3 target produces these files.
 
-Generally, our automated PR system will automatically create a new PR for a new version, 
-so you just have to clone the auto opened PR and continue work on it.
+| Files | Data |
+| --- | --- |
+| `blocks.json`, `blockCollisionShapes.json`, `materials.json` | Block properties, collision boxes and mining speeds by material and tool |
+| `items.json`, `foods.json`, `recipes.json`, `enchantments.json` | Stack sizes, durability, food values, crafting inputs and outputs, and enchantments |
+| `attributes.json`, `biomes.json`, `effects.json`, `entities.json` | Attribute limits, biome properties, effects, and entity types and dimensions |
+| `instruments.json`, `language.json`, `sounds.json` | Note block instruments, U.S. English translations and sound events |
+| `particles.json`, `tints.json` | Particle types and colors for blocks and biomes |
 
-### Manual setup
+File coverage varies by version. For example, 1.16 and earlier have no `materials.json`. See the [validation rules](tools/validate.js) for the required files per target.
 
-To add a new version manually, run
-```
-npm run bump <version>
-```
+Use IDs from the same output directory. In a shaped recipe, `null` marks an empty slot. An ingredient can have several possible items. The generator selects a representative item. For blocks with loot tables, it collects the distinct drops from 256 repeatable rolls with the default block state and a selected tool. Rare drops or drops that require other states or tools can be absent.
 
-For example, `npm run bump 1.21.6` will:
-* Create mc/1.21.6 as a copy of 1.21.5
-* Update mc/1.21.6/build.gradle for 1.21.6
-* Add the version to `versions.json`
+## Add a version
 
-### Updating
+Check the [open pull requests](https://github.com/PrismarineJS/minecraft-data-generator/pulls) first. If automation already opened a version update, use that work as your starting point.
 
-Then, you need to fix all code issues that are caused by the new version as `mc/1.21.6` for example may need changes for the latest version of Minecraft.
+For a new target, run `npm install` and then `npm run bump -- <version>`. The command copies the latest module's `src/` and `build.gradle`, changes the Minecraft version and updates `versions.json`. It leaves local worlds and build outputs behind.
 
-Refer to Minecraft source code diffs for reference, as the code uses standard Mojmaps.
-
-You can use an IDE like IntelliJ IDEA to manuall fix the issues or an LLM agent that has access to the source code diff.
-
-Once everything compiles, you can commit the changes, push them to your fork and create a pull request.
-
-Once your PR was accepted and merged, the new version will be available in the next release.
-
-## Technical info
-
-By configuring Unimined (the mod build tool used by this project) to run the server, the server will be started with the client classpath.
-The Minecraft client always contains a copy of the whole server code.
-This is so because the integrated server is always bundled with clients and Mojang has always additionally bundled the dedicated server code within the client code.
-This way we can access client information and classes while running a modded server environment.
-
-The `common` module shares common mod logic to allow us to deduplicate similar code across versions.
+Update the copied generators for changes to game classes and data. Put shared logic in `common/`. Run the new target, check the output and compare the affected entries with the previous version before you submit a pull request.
 
 ## Contributing and support
 
-Read [the contribution guide](CONTRIBUTING.md) for development and review.
-Use [the support guide](SUPPORT.md) for questions and issue routing.
+Read the [contribution guide](CONTRIBUTING.md) for development and review.
+Use the [support guide](SUPPORT.md) for questions and issue routing.

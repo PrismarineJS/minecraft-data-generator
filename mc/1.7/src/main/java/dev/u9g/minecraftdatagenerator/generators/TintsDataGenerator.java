@@ -18,7 +18,10 @@ public class TintsDataGenerator implements IDataGenerator {
     public static BiomeTintColors generateBiomeTintColors() {
         BiomeTintColors colors = new BiomeTintColors();
 
-        for (Biome biome : Registries.BIOMES) {
+        List<Biome> biomes = new ArrayList<>();
+        Registries.BIOMES.forEach(biomes::add);
+        biomes.sort(Comparator.comparingInt(biome -> biome.id));
+        for (Biome biome : biomes) {
             double d = MathHelper.clamp(biome.temperature, 0.0f, 1.0f);
             double e = MathHelper.clamp(biome.downfall, 0.0f, 1.0f);
 
